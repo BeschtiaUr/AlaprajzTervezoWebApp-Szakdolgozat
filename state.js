@@ -75,6 +75,7 @@ const AppStore = {
 
         editor: {
             viewMode: "2d", // '2d' | 'split' | '3d'
+            cameraMode: "orbit", // 'orbit' (Külső Nézet) | 'walk' (Belső Séta)
             splitRatio: 50, // Osztott nézet bal (2D) panel aránya (%)
             showAllFloors3D: true,
             nodes: [],
@@ -117,6 +118,21 @@ const AppStore = {
             draggedDoorIndex: null,
             hoveredWindowIndex: null,
             draggedWindowIndex: null
+        },
+
+        // 10. HÉT: Valós idejű szerverkapcsolat és közös szerkesztői lobbi állapot
+        collaboration: {
+            connectionStatus: "disconnected", // 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'
+            lobbyId: null,
+            isHost: false,
+            hostUid: null,
+            hostName: null,
+            lobbyPlanName: null,
+            inviteUrl: "",
+            participants: [],
+            pendingJoinLobbyId: null,
+            serverLatencyMs: null,
+            lastError: null
         }
     },
 
@@ -167,6 +183,7 @@ const AppStore = {
         this.state.project.isCloudSynced = false;
 
         this.state.editor.viewMode = "2d";
+        this.state.editor.cameraMode = "orbit";
         this.state.editor.nodes.length = 0;
         this.state.editor.walls.length = 0;
         this.state.editor.windows.length = 0;
@@ -308,6 +325,7 @@ const stateMappings = {
     bgImage: ['project', 'bgImage'],
     bgOpacity: ['project', 'bgOpacity'],
     viewMode: ['editor', 'viewMode'],
+    cameraMode: ['editor', 'cameraMode'],
     splitRatio: ['editor', 'splitRatio'],
     showAllFloors3D: ['editor', 'showAllFloors3D'],
     nodes: ['editor', 'nodes'],
@@ -355,4 +373,5 @@ Object.keys(stateMappings).forEach(globalVarName => {
     });
 });
 
+window.AppStore = AppStore;
 AppStore.loadSettings();

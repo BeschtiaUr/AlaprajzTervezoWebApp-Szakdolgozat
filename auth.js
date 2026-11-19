@@ -185,13 +185,17 @@ function switchScreen(screenName) {
     mainApp.style.display = screenName === 'editor' ? 'flex' : 'none';
 
     if (screenName === 'dashboard') {
+        if (window.Viewer3D) Viewer3D.onExit3DView();
         checkLocalCacheBanner();
     }
     if (screenName === 'editor') {
-        if (window.Viewer3D) Viewer3D.needsInitialFocus = true;
+        if (window.Viewer3D) Viewer3D.resetSessionCamera();
         if (typeof switchViewMode === 'function') switchViewMode('2d');
         if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
         AppStore.updateCacheStatusUI('💾 Cache: Aktív', false);
+    }
+    if (window.RealtimeManager) {
+        RealtimeManager.renderLobbyUI();
     }
 }
 
@@ -342,7 +346,10 @@ createNewPlanBtn.addEventListener('click', () => {
     if (typeof updateDataBar === 'function') updateDataBar();
 });
 
-dashboardLogoutBtn.addEventListener('click', () => {
+dashboardLogoutBtn.addEventListener('click', async () => {
+    if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+        await RealtimeManager.leaveLobby({ silent: true });
+    }
     auth.signOut().then(() => {
         emailInput.value = '';
         passwordInput.value = '';
@@ -371,7 +378,16 @@ auth.onAuthStateChanged((user) => {
         switchScreen('dashboard');
         fetchUserPlans(user.uid);
         renderTemplates();
+
+        // 10. HÉT: Ha meghívó linkkel érkezett (?lobby=...), bejelentkezés után automatikus belépés
+        if (window.RealtimeManager) {
+            RealtimeManager.init();
+            RealtimeManager.onUserAuthenticated(user);
+        }
     } else {
+        if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+            RealtimeManager.leaveLobby({ silent: true });
+        }
         AppStore.setState('auth', { user: null, userName: "User", isAuthenticated: false }, 'ui');
         AppStore.resetEditorSession();
         switchScreen('login');
@@ -846,7 +862,10 @@ registerBtn.addEventListener('click', () => {
         });
 });
 
-logoutBtn.addEventListener('click', () => {
+logoutBtn.addEventListener('click', async () => {
+    if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+        await RealtimeManager.leaveLobby({ silent: true });
+    }
     auth.signOut().then(() => {
         emailInput.value = '';
         passwordInput.value = '';

@@ -1,10 +1,11 @@
 // ============================================================================
-// 9. HÉT: THREE.JS 3D MOTOR – NYÍLÁSZÁRÓ KIVÁGÁSOK, 3D BÚTOROK ÉS OSZTOTT NÉZET
+// 9–10. HÉT: THREE.JS 3D MOTOR – NYÍLÁSZÁRÓK, 3D BÚTOROK, OSZTOTT NÉZET ÉS KAMERA MÓDOK
 // ============================================================================
 
 const Viewer3D = {
     WORLD_ORIGIN_X: 500,
     WORLD_ORIGIN_Y: 350,
+    SLAB_THICKNESS: 4,
 
     scene: null,
     camera: null,
@@ -18,6 +19,31 @@ const Viewer3D = {
     animationFrameId: null,
     _rebuildPending: false,
     _lastBounds: null,
+
+    // 10. HÉT: 3D Kamera módok ('orbit' = Külső Nézet | 'walk' = Belső Séta)
+    cameraMode: 'orbit',
+    _savedOrbitState: null,
+    _walkControlsBound: false,
+    _lastFloorRendered: 0,
+    walkState: {
+        yaw: 0,
+        pitch: 0,
+        keys: {},
+        isPointerLocked: false,
+        isDraggingLook: false,
+        lastDragX: 0,
+        lastDragY: 0,
+        downX: 0,
+        downY: 0,
+        didDrag: false,
+        playerRadius: 10,    // 20 cm ütközési sugár (könnyedén befér az ajtókon)
+        walkSpeed: 120,      // ~2.4 m/s (1 px = 2 cm)
+        sprintMultiplier: 1.8,
+        turnSpeed: 1.9,      // Q/E billentyűvel forgás (rad/s)
+        mouseSensitivity: 0.0024,
+        colliders: [],
+        lastFrameTime: 0
+    },
 
     // ------------------------------------------------------------------------
     // 1. INICIALIZÁLÁS ÉS ANYAGKÖNYVTÁR
@@ -201,6 +227,8 @@ const Viewer3D = {
         }
 
         this.isInitialized = true;
+        this.initWalkControls();
+        this.updateCameraModeUI();
         this.animate();
     },
 
@@ -243,7 +271,554 @@ const Viewer3D = {
     },
 
     resetCamera() {
-        this.focusOnBuilding(true);
+        if (this.cameraMode === 'walk') {
+            this.resetWalkPosition();
+        } else {
+            this.focusOnBuilding(true);
+        }
+    },
+
+    // ------------------------------------------------------------------------
+    // 1/B. 10. HÉT: KÜLSŐ NÉZET (ORBIT) ÉS BELSŐ SÉTA (FPS WALKTHROUGH) KAMERA
+    // ------------------------------------------------------------------------
+    getActiveFloorElevation() {
+        const hPx = wallHeight || 135;
+        const floorStep = hPx + this.SLAB_THICKNESS;
+        const activeIdx = showAllFloors3D ? (currentFloor || 0) : 0;
+        return activeIdx * floorStep + this.SLAB_THICKNESS;
+    },
+
+    getWalkEyeHeight() {
+        const hPx = wallHeight || 135;
+        // 84 px = 168 cm emberi szemmagasság (alacsonyabb falaknál arányosan lejjebb)
+        return Math.min(84, Math.max(36, hPx * 0.62));
+    },
+
+    buildWalkColliders(fp) {
+        const colliders = [];
+        if (!fp || !fp.walls || !fp.nodes) {
+            this.walkState.colliders = colliders;
+            return colliders;
+        }
+
+        fp.walls.forEach((wall, wallIndex) => {
+            const n1 = fp.nodes[wall.startNode];
+            const n2 = fp.nodes[wall.endNode];
+            if (!n1 || !n2) return;
+
+            const dx = n2.x - n1.x;
+            const dy = n2.y - n1.y;
+            const length = Math.sqrt(dx * dx + dy * dy);
+            if (length < 1) return;
+
+            const thickness = wall.thickness || 20;
+            const endMargin = Math.min(thickness * 0.5, length * 0.08);
+
+            // Ajtónyílások kivonása: ajtókon szabadon át lehet sétálni, ablakokon és falakon nem
+            let solidRuns = [[0, length]];
+            if (fp.doors) {
+                fp.doors.forEach(door => {
+                    if (door.wallIndex !== wallIndex) return;
+                    const rawW = door.length || 50;
+                    const centerS = (door.position !== undefined ? door.position : 0.5) * length;
+                    const xStart = Math.max(endMargin, centerS - rawW / 2);
+                    const xEnd = Math.min(length - endMargin, centerS + rawW / 2);
+                    if (xEnd - xStart < 4) return;
+                    solidRuns = this.subtractVerticalInterval(solidRuns, xStart, xEnd);
+                });
+            }
+
+            const ux = dx / length;
+            const uz = dy / length;
+            const nx = -uz;
+            const nz = ux;
+            const ht = thickness / 2;
+
+            solidRuns.forEach(([s0, s1]) => {
+                const segLen = s1 - s0;
+                if (segLen < 1) return;
+                const sMid = (s0 + s1) / 2;
+                const cx = n1.x + ux * sMid - this.WORLD_ORIGIN_X;
+                const cz = n1.y + uz * sMid - this.WORLD_ORIGIN_Y;
+                colliders.push({
+                    cx,
+                    cz,
+                    ux,
+                    uz,
+                    nx,
+                    nz,
+                    hl: segLen / 2,
+                    ht
+                });
+            });
+        });
+
+        this.walkState.colliders = colliders;
+        return colliders;
+    },
+
+    isPointCollidingWithWalls(px, pz, radius) {
+        const colliders = this.walkState.colliders || [];
+        const rSq = radius * radius;
+        for (let i = 0; i < colliders.length; i++) {
+            const c = colliders[i];
+            const rx = px - c.cx;
+            const rz = pz - c.cz;
+            const localU = rx * c.ux + rz * c.uz;
+            const localN = rx * c.nx + rz * c.nz;
+            const clampedU = Math.max(-c.hl, Math.min(c.hl, localU));
+            const clampedN = Math.max(-c.ht, Math.min(c.ht, localN));
+            const du = localU - clampedU;
+            const dn = localN - clampedN;
+            if (du * du + dn * dn < rSq) {
+                return true;
+            }
+        }
+        return false;
+    },
+
+    isPointInsideFurniture(px, pz, fp, margin = 8) {
+        if (!fp || !fp.furnitures) return false;
+        for (let i = 0; i < fp.furnitures.length; i++) {
+            const f = fp.furnitures[i];
+            const dims = (typeof getFurnitureDimensions === 'function')
+                ? getFurnitureDimensions(f)
+                : { w: f.w || 50, h: f.h || 50 };
+            const fx = f.x - this.WORLD_ORIGIN_X;
+            const fz = f.y - this.WORLD_ORIGIN_Y;
+            const rad = Math.max(dims.w, dims.h) / 2 + margin;
+            const dx = px - fx;
+            const dz = pz - fz;
+            if (dx * dx + dz * dz < rad * rad) return true;
+        }
+        return false;
+    },
+
+    resolveWalkCollision(px, pz) {
+        const colliders = this.walkState.colliders || [];
+        const radius = this.walkState.playerRadius;
+        const rSq = radius * radius;
+        let x = px;
+        let z = pz;
+
+        // 3 iterációs OBB-vs-kör csúszó ütközéskezelés (falak mentén simán elcsúszik)
+        for (let pass = 0; pass < 3; pass++) {
+            let moved = false;
+            for (let i = 0; i < colliders.length; i++) {
+                const c = colliders[i];
+                const rx = x - c.cx;
+                const rz = z - c.cz;
+                const localU = rx * c.ux + rz * c.uz;
+                const localN = rx * c.nx + rz * c.nz;
+
+                const clampedU = Math.max(-c.hl, Math.min(c.hl, localU));
+                const clampedN = Math.max(-c.ht, Math.min(c.ht, localN));
+                const du = localU - clampedU;
+                const dn = localN - clampedN;
+                const distSq = du * du + dn * dn;
+
+                if (distSq < rSq) {
+                    moved = true;
+                    if (distSq > 1e-6) {
+                        const dist = Math.sqrt(distSq);
+                        const push = radius - dist;
+                        const pushU = (du / dist) * push;
+                        const pushN = (dn / dist) * push;
+                        x += pushU * c.ux + pushN * c.nx;
+                        z += pushU * c.uz + pushN * c.nz;
+                    } else {
+                        // A játékos középpontja a falon belülre került -> a legsekélyebb irányba kinyomjuk
+                        const penU = c.hl - Math.abs(localU) + radius;
+                        const penN = c.ht - Math.abs(localN) + radius;
+                        if (penN <= penU) {
+                            const sign = localN >= 0 ? 1 : -1;
+                            x += sign * penN * c.nx;
+                            z += sign * penN * c.nz;
+                        } else {
+                            const sign = localU >= 0 ? 1 : -1;
+                            x += sign * penU * c.ux;
+                            z += sign * penU * c.uz;
+                        }
+                    }
+                }
+            }
+            if (!moved) break;
+        }
+
+        return { x, z };
+    },
+
+    findWalkSpawnPoint(fp) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        let hasNodes = false;
+
+        if (fp && fp.nodes && fp.nodes.length > 0) {
+            fp.nodes.forEach(n => {
+                hasNodes = true;
+                if (n.x < minX) minX = n.x;
+                if (n.x > maxX) maxX = n.x;
+                if (n.y < minY) minY = n.y;
+                if (n.y > maxY) maxY = n.y;
+            });
+        }
+
+        if (!hasNodes || maxX - minX < 20 || maxY - minY < 20) {
+            return { x: 0, z: 120, yaw: 0 };
+        }
+
+        const wMinX = minX - this.WORLD_ORIGIN_X;
+        const wMaxX = maxX - this.WORLD_ORIGIN_X;
+        const wMinZ = minY - this.WORLD_ORIGIN_Y;
+        const wMaxZ = maxY - this.WORLD_ORIGIN_Y;
+        const cx = (wMinX + wMaxX) / 2;
+        const cz = (wMinZ + wMaxZ) / 2;
+
+        // Jelölt pontok az épület belsejében (elkerülve pl. a középen futó válaszfalat és bútorokat)
+        const candidates = [
+            [cx, cz],
+            [wMinX + (wMaxX - wMinX) * 0.28, cz],
+            [wMinX + (wMaxX - wMinX) * 0.72, cz],
+            [cx, wMinZ + (wMaxZ - wMinZ) * 0.28],
+            [cx, wMinZ + (wMaxZ - wMinZ) * 0.72]
+        ];
+        for (let gy = 1; gy <= 5; gy++) {
+            for (let gx = 1; gx <= 5; gx++) {
+                candidates.push([
+                    wMinX + (wMaxX - wMinX) * (gx / 6),
+                    wMinZ + (wMaxZ - wMinZ) * (gy / 6)
+                ]);
+            }
+        }
+
+        const safeWallRadius = this.walkState.playerRadius + 8;
+        let chosen = null;
+
+        // 1. kör: se falba, se bútorba ne ütközzön
+        for (let i = 0; i < candidates.length; i++) {
+            const [tx, tz] = candidates[i];
+            if (!this.isPointCollidingWithWalls(tx, tz, safeWallRadius) &&
+                !this.isPointInsideFurniture(tx, tz, fp, 6)) {
+                chosen = { x: tx, z: tz };
+                break;
+            }
+        }
+        // 2. kör: legalább falba ne ütközzön
+        if (!chosen) {
+            for (let i = 0; i < candidates.length; i++) {
+                const [tx, tz] = candidates[i];
+                if (!this.isPointCollidingWithWalls(tx, tz, this.walkState.playerRadius + 2)) {
+                    chosen = { x: tx, z: tz };
+                    break;
+                }
+            }
+        }
+        if (!chosen) {
+            chosen = { x: cx, z: wMaxZ + 90 };
+        }
+
+        // Nézzünk a tér közepe felé (vagy előre -Z irányba, ha pont a középpontban vagyunk)
+        const lookDx = cx - chosen.x;
+        const lookDz = cz - chosen.z;
+        const yaw = (Math.hypot(lookDx, lookDz) > 15) ? Math.atan2(-lookDx, -lookDz) : 0;
+
+        return { x: chosen.x, z: chosen.z, yaw };
+    },
+
+    resetWalkPosition() {
+        if (!this.camera) return;
+        const fp = floorPlans[currentFloor] || { nodes, walls, windows, doors, furnitures };
+        this.buildWalkColliders(fp);
+        const spawn = this.findWalkSpawnPoint(fp);
+        const eyeY = this.getActiveFloorElevation() + this.getWalkEyeHeight();
+
+        this.camera.position.set(spawn.x, eyeY, spawn.z);
+        this.walkState.yaw = spawn.yaw;
+        this.walkState.pitch = -0.04;
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.set(this.walkState.pitch, this.walkState.yaw, 0);
+
+        if (this.renderer && this.scene) {
+            this.renderer.render(this.scene, this.camera);
+        }
+    },
+
+    setCameraMode(mode) {
+        if (mode !== 'orbit' && mode !== 'walk') mode = 'orbit';
+        if (!this.isInitialized && (viewMode === '3d' || viewMode === 'split')) {
+            this.init();
+        }
+
+        const prevMode = this.cameraMode;
+        this.cameraMode = mode;
+        if (typeof AppStore !== 'undefined') {
+            AppStore.state.editor.cameraMode = mode;
+        }
+
+        this.walkState.keys = {};
+        this.walkState.isDraggingLook = false;
+
+        if (mode === 'walk') {
+            if (prevMode === 'orbit' && this.camera && this.controls) {
+                this._savedOrbitState = {
+                    position: this.camera.position.clone(),
+                    target: this.controls.target.clone()
+                };
+            }
+            if (this.controls) {
+                this.controls.enabled = false;
+            }
+            if (this.camera) {
+                this.camera.fov = 60;
+                this.camera.updateProjectionMatrix();
+                this.resetWalkPosition();
+            }
+            this.walkState.lastFrameTime = performance.now();
+        } else {
+            this.exitPointerLock();
+            if (this.camera) {
+                this.camera.rotation.order = 'XYZ';
+                this.camera.fov = 45;
+                this.camera.updateProjectionMatrix();
+            }
+            if (this.controls) {
+                this.controls.enabled = true;
+                if (this._savedOrbitState) {
+                    this.camera.position.copy(this._savedOrbitState.position);
+                    this.controls.target.copy(this._savedOrbitState.target);
+                    this.controls.update();
+                } else {
+                    this.focusOnBuilding(true);
+                }
+            }
+        }
+
+        this.updateCameraModeUI();
+        if (this.renderer && this.scene && this.camera) {
+            this.renderer.render(this.scene, this.camera);
+        }
+    },
+
+    exitPointerLock() {
+        if (document.pointerLockElement && document.exitPointerLock) {
+            try {
+                document.exitPointerLock();
+            } catch (e) { /* ignore */ }
+        }
+        this.walkState.isPointerLocked = false;
+    },
+
+    onExit3DView() {
+        this.exitPointerLock();
+        this.walkState.keys = {};
+        this.walkState.isDraggingLook = false;
+        this.updateCameraModeUI();
+    },
+
+    resetSessionCamera() {
+        this._savedOrbitState = null;
+        this.needsInitialFocus = true;
+        if (this.cameraMode !== 'orbit') {
+            this.setCameraMode('orbit');
+        } else {
+            this.onExit3DView();
+        }
+    },
+
+    initWalkControls() {
+        if (this._walkControlsBound || !this.renderer) return;
+        this._walkControlsBound = true;
+
+        const dom = this.renderer.domElement;
+
+        dom.addEventListener('mousedown', (e) => {
+            if (this.cameraMode !== 'walk') return;
+            if (e.button !== 0) return;
+            this.walkState.isDraggingLook = true;
+            this.walkState.lastDragX = e.clientX;
+            this.walkState.lastDragY = e.clientY;
+            this.walkState.downX = e.clientX;
+            this.walkState.downY = e.clientY;
+            this.walkState.didDrag = false;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (this.cameraMode !== 'walk') return;
+            if (viewMode !== '3d' && viewMode !== 'split') return;
+
+            if (this.walkState.isPointerLocked) {
+                const sens = this.walkState.mouseSensitivity;
+                this.walkState.yaw -= (e.movementX || 0) * sens;
+                this.walkState.pitch -= (e.movementY || 0) * sens;
+                this.walkState.pitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, this.walkState.pitch));
+            } else if (this.walkState.isDraggingLook) {
+                const dx = e.clientX - this.walkState.lastDragX;
+                const dy = e.clientY - this.walkState.lastDragY;
+                this.walkState.lastDragX = e.clientX;
+                this.walkState.lastDragY = e.clientY;
+
+                if (Math.hypot(e.clientX - this.walkState.downX, e.clientY - this.walkState.downY) > 4) {
+                    this.walkState.didDrag = true;
+                }
+
+                const sens = this.walkState.mouseSensitivity * 1.25;
+                this.walkState.yaw -= dx * sens;
+                this.walkState.pitch -= dy * sens;
+                this.walkState.pitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, this.walkState.pitch));
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (!this.walkState.isDraggingLook) return;
+            this.walkState.isDraggingLook = false;
+        });
+
+        // Rövid kattintás a 3D vásznon Belső Séta módban: FPS Pointer Lock aktiválása
+        dom.addEventListener('click', () => {
+            if (this.cameraMode !== 'walk') return;
+            if (viewMode !== '3d' && viewMode !== 'split') return;
+            if (this.walkState.didDrag) {
+                this.walkState.didDrag = false;
+                return;
+            }
+            if (!this.walkState.isPointerLocked && dom.requestPointerLock) {
+                try {
+                    dom.requestPointerLock();
+                } catch (e) { /* egyes környezetekben opcionális */ }
+            }
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            const locked = (document.pointerLockElement === dom);
+            this.walkState.isPointerLocked = locked;
+            if (!locked) {
+                this.walkState.isDraggingLook = false;
+            }
+            this.updateCameraModeUI();
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (this.cameraMode !== 'walk') return;
+            if (viewMode !== '3d' && viewMode !== 'split') return;
+            const activeTag = document.activeElement ? document.activeElement.tagName : '';
+            if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag)) return;
+
+            const code = e.code || '';
+            const key = (e.key || '').toLowerCase();
+            if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(code) ||
+                ['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) {
+                if (code.startsWith('Arrow') || key.startsWith('arrow')) {
+                    e.preventDefault();
+                }
+                this.walkState.keys[code || key] = true;
+                this.walkState.keys[key] = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const code = e.code || '';
+            const key = (e.key || '').toLowerCase();
+            delete this.walkState.keys[code];
+            delete this.walkState.keys[key];
+        });
+
+        window.addEventListener('blur', () => {
+            this.walkState.keys = {};
+            this.walkState.isDraggingLook = false;
+        });
+    },
+
+    updateWalkCamera(dt) {
+        if (!this.camera) return;
+        const ws = this.walkState;
+        const k = ws.keys;
+
+        // Billentyűzetes elfordulás (Q/E – kényelmes laptop érintőpadon is)
+        if (k['KeyQ'] || k['q']) ws.yaw += ws.turnSpeed * dt;
+        if (k['KeyE'] || k['e']) ws.yaw -= ws.turnSpeed * dt;
+
+        let moveForward = 0;
+        let moveRight = 0;
+        if (k['KeyW'] || k['w'] || k['ArrowUp'] || k['arrowup']) moveForward += 1;
+        if (k['KeyS'] || k['s'] || k['ArrowDown'] || k['arrowdown']) moveForward -= 1;
+        if (k['KeyD'] || k['d'] || k['ArrowRight'] || k['arrowright']) moveRight += 1;
+        if (k['KeyA'] || k['a'] || k['ArrowLeft'] || k['arrowleft']) moveRight -= 1;
+
+        if (moveForward !== 0 || moveRight !== 0) {
+            const mag = Math.hypot(moveForward, moveRight);
+            moveForward /= mag;
+            moveRight /= mag;
+
+            const isSprint = !!(k['ShiftLeft'] || k['ShiftRight'] || k['shift']);
+            const speed = ws.walkSpeed * (isSprint ? ws.sprintMultiplier : 1) * dt;
+
+            const fwdX = -Math.sin(ws.yaw);
+            const fwdZ = -Math.cos(ws.yaw);
+            const rightX = Math.cos(ws.yaw);
+            const rightZ = -Math.sin(ws.yaw);
+
+            const targetX = this.camera.position.x + (fwdX * moveForward + rightX * moveRight) * speed;
+            const targetZ = this.camera.position.z + (fwdZ * moveForward + rightZ * moveRight) * speed;
+
+            const resolved = this.resolveWalkCollision(targetX, targetZ);
+            this.camera.position.x = resolved.x;
+            this.camera.position.z = resolved.z;
+        }
+
+        const eyeY = this.getActiveFloorElevation() + this.getWalkEyeHeight();
+        this.camera.position.y = eyeY;
+        this.camera.rotation.order = 'YXZ';
+        this.camera.rotation.set(ws.pitch, ws.yaw, 0);
+    },
+
+    updateCameraModeUI() {
+        const orbitBtn = document.getElementById('cameraOrbitBtn');
+        const walkBtn = document.getElementById('cameraWalkBtn');
+        const container = document.getElementById('three-container');
+        const hudOverlay = document.getElementById('walkHudOverlay');
+        const crosshair = document.getElementById('walkCrosshair');
+        const hintEl = document.getElementById('walkControlsHint');
+        const badge3D = document.querySelector('.badge-3d');
+        const resetBtn = document.getElementById('reset3DCameraBtn');
+        const infoContent = document.getElementById('left3DInfoContent');
+
+        const isWalk = this.cameraMode === 'walk';
+
+        if (orbitBtn) orbitBtn.classList.toggle('active', !isWalk);
+        if (walkBtn) walkBtn.classList.toggle('active', isWalk);
+        if (container) container.classList.toggle('walk-mode', isWalk);
+
+        if (hudOverlay) {
+            hudOverlay.style.display = (isWalk && (viewMode === '3d' || viewMode === 'split')) ? 'flex' : 'none';
+        }
+        if (crosshair) {
+            crosshair.style.opacity = this.walkState.isPointerLocked ? '0.9' : '0.35';
+        }
+        if (hintEl) {
+            hintEl.innerHTML = this.walkState.isPointerLocked
+                ? '<strong>🚶 Belső Séta (Aktív)</strong> • <kbd>W A S D</kbd> / Nyilak: Séta • <kbd>Shift</kbd>: Futás • <kbd>Esc</kbd>: Kurzor feloldása'
+                : '<strong>🚶 Belső Séta</strong> • Kattints a nézetbe (vagy húzd az egeret) a körbenézéshez • <kbd>W A S D</kbd>: Séta • <kbd>Shift</kbd>: Futás';
+        }
+        if (badge3D) {
+            badge3D.innerText = isWalk ? '🚶 3D Belső Séta' : '🧊 3D Külső Nézet';
+        }
+        if (resetBtn) {
+            resetBtn.innerText = isWalk ? '🧭 Kezdőpont' : '🎥 Kamera alaphelyzet';
+        }
+        if (infoContent) {
+            if (isWalk) {
+                infoContent.innerHTML = `
+                    <p style="display:block;"><strong>⌨️ W A S D / Nyilak:</strong><br>Séta a helyiségekben</p>
+                    <p style="display:block;"><strong>🖱️ Kattintás / Húzás:</strong><br>Körbenézés (FPS mód)</p>
+                    <p style="display:block;"><strong>⌨️ Shift / Esc:</strong><br>Gyorsabb séta / Kurzor</p>
+                `;
+            } else {
+                infoContent.innerHTML = `
+                    <p style="display:block;"><strong>🖱️ Bal gomb + húzás:</strong><br>Épület forgatása</p>
+                    <p style="display:block;"><strong>🖱️ Jobb gomb + húzás:</strong><br>Kamera eltolása</p>
+                    <p style="display:block;"><strong>🖱️ Egérgörgő:</strong><br>Közelítés / Távolítás</p>
+                `;
+            }
+        }
     },
 
     // ------------------------------------------------------------------------
@@ -1083,7 +1658,7 @@ const Viewer3D = {
         };
 
         const hPx = wallHeight || 135;
-        const slabThickness = 4;
+        const slabThickness = this.SLAB_THICKNESS;
         const floorStep = hPx + slabThickness;
 
         // A kiválasztott szint feletti emeletek soha nem jelennek meg, hogy mindig
@@ -1254,9 +1829,25 @@ const Viewer3D = {
             }
         });
 
+        // 10. HÉT: Belső séta ütközéshálójának és magasságának szinkronizálása
+        this.buildWalkColliders(floorPlans[currentFloor]);
+        if (this.cameraMode === 'walk' && this.camera) {
+            const floorChanged = (this._lastFloorRendered !== currentFloor);
+            if (floorChanged && this.isPointCollidingWithWalls(this.camera.position.x, this.camera.position.z, this.walkState.playerRadius + 2)) {
+                this.resetWalkPosition();
+            } else {
+                this.camera.position.y = this.getActiveFloorElevation() + this.getWalkEyeHeight();
+            }
+        }
+        this._lastFloorRendered = currentFloor;
+
         // Első megnyitáskor automatikusan az épületre fókuszálunk
         if (this.needsInitialFocus) {
-            this.focusOnBuilding(true);
+            if (this.cameraMode === 'walk') {
+                this.resetWalkPosition();
+            } else {
+                this.focusOnBuilding(true);
+            }
             this.needsInitialFocus = false;
         }
 
@@ -1270,8 +1861,18 @@ const Viewer3D = {
     // ------------------------------------------------------------------------
     animate() {
         this.animationFrameId = requestAnimationFrame(() => this.animate());
+        const now = performance.now();
+        const dt = Math.min(0.1, Math.max(0.001, (now - (this.walkState.lastFrameTime || now)) / 1000));
+        this.walkState.lastFrameTime = now;
+
         if (viewMode !== '3d' && viewMode !== 'split') return;
-        if (this.controls) this.controls.update();
+
+        if (this.cameraMode === 'walk') {
+            this.updateWalkCamera(dt);
+        } else if (this.controls) {
+            this.controls.update();
+        }
+
         if (this.renderer && this.scene && this.camera) {
             this.renderer.render(this.scene, this.camera);
         }

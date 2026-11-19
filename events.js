@@ -95,6 +95,7 @@ function switchViewMode(mode) {
 
     const left2DToolsGroup = document.getElementById('left2DToolsGroup');
     const left3DInfoGroup = document.getElementById('left3DInfoGroup');
+    const left3DCameraModeGroup = document.getElementById('left3DCameraModeGroup');
     const clearCanvasBtn = document.getElementById('clearBtn');
 
     const wall3DSettingsWidget = document.getElementById('wall3DSettingsWidget');
@@ -123,9 +124,10 @@ function switchViewMode(mode) {
         if (pane3D) pane3D.style.display = 'flex';
         applySplitLayout();
 
-        // Bal oldali sáv: 3D segédlet
+        // Bal oldali sáv: 3D segédlet és 3D kamera mód választó
         if (left2DToolsGroup) left2DToolsGroup.style.display = 'none';
         if (left3DInfoGroup) left3DInfoGroup.style.display = 'flex';
+        if (left3DCameraModeGroup) left3DCameraModeGroup.style.display = 'flex';
         if (clearCanvasBtn) clearCanvasBtn.style.display = 'none';
 
         // Jobb oldali sáv: 3D Falbeállítások + Mentés & Export
@@ -141,6 +143,7 @@ function switchViewMode(mode) {
             Viewer3D.init();
             Viewer3D.onResize();
             Viewer3D.rebuild3DScene();
+            Viewer3D.updateCameraModeUI();
             requestAnimationFrame(() => Viewer3D.onResize());
         }
     } else if (mode === 'split') {
@@ -150,9 +153,10 @@ function switchViewMode(mode) {
         if (pane3D) pane3D.style.display = 'flex';
         applySplitLayout();
 
-        // Bal oldali sáv: teljes 2D szerkesztő eszköztár elérhető marad
+        // Bal oldali sáv: 2D szerkesztő eszköztár + 3D kamera mód választó
         if (left2DToolsGroup) left2DToolsGroup.style.display = 'flex';
         if (left3DInfoGroup) left3DInfoGroup.style.display = 'none';
+        if (left3DCameraModeGroup) left3DCameraModeGroup.style.display = 'flex';
         if (clearCanvasBtn) clearCanvasBtn.style.display = 'block';
 
         // Jobb oldali sáv: 3D Falbeállítások + Bútorkatalógus + Dinamikus Tulajdonságok
@@ -170,6 +174,7 @@ function switchViewMode(mode) {
             Viewer3D.init();
             Viewer3D.onResize();
             Viewer3D.rebuild3DScene();
+            Viewer3D.updateCameraModeUI();
             requestAnimationFrame(() => {
                 resize2DCanvas(true);
                 Viewer3D.onResize();
@@ -185,6 +190,7 @@ function switchViewMode(mode) {
         // Bal oldali sáv: 2D rajzeszközök
         if (left2DToolsGroup) left2DToolsGroup.style.display = 'flex';
         if (left3DInfoGroup) left3DInfoGroup.style.display = 'none';
+        if (left3DCameraModeGroup) left3DCameraModeGroup.style.display = 'none';
         if (clearCanvasBtn) clearCanvasBtn.style.display = 'block';
 
         // Jobb oldali sáv: 2D panelek
@@ -194,6 +200,7 @@ function switchViewMode(mode) {
         if (furnitureSettingsWidget) furnitureSettingsWidget.style.display = (currentTool === 'furniture') ? 'flex' : 'none';
         if (propertiesWidgetTitle) propertiesWidgetTitle.innerText = 'Tulajdonságok';
 
+        if (window.Viewer3D) Viewer3D.onExit3DView();
         updatePropertyPanelUI();
         resize2DCanvas(true);
         draw();
@@ -207,6 +214,20 @@ if (view3DBtn) view3DBtn.addEventListener('click', () => switchViewMode('3d'));
 if (reset3DCameraBtn) {
     reset3DCameraBtn.addEventListener('click', () => {
         if (window.Viewer3D) Viewer3D.resetCamera();
+    });
+}
+
+// 10. HÉT: 3D Kamera Mód váltó gombok (Külső Nézet / Belső Séta)
+const cameraOrbitBtn = document.getElementById('cameraOrbitBtn');
+const cameraWalkBtn = document.getElementById('cameraWalkBtn');
+if (cameraOrbitBtn) {
+    cameraOrbitBtn.addEventListener('click', () => {
+        if (window.Viewer3D) Viewer3D.setCameraMode('orbit');
+    });
+}
+if (cameraWalkBtn) {
+    cameraWalkBtn.addEventListener('click', () => {
+        if (window.Viewer3D) Viewer3D.setCameraMode('walk');
     });
 }
 
@@ -1135,7 +1156,10 @@ if (saveToCloudBtn) {
 }
 
 if (backToMenuBtn) {
-    backToMenuBtn.addEventListener('click', () => {
+    backToMenuBtn.addEventListener('click', async () => {
+        if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+            await RealtimeManager.leaveLobby({ closeForAll: false, silent: false });
+        }
         if (typeof switchScreen === 'function') {
             switchScreen('dashboard');
         } else {

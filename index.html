@@ -27,6 +27,8 @@
                 <p>2D/3D CAD Webes Tervezőrendszer</p>
             </div>
 
+            <div id="loginLobbyInviteBanner" class="lobby-invite-notice" style="display: none;"></div>
+
             <div class="auth-tabs">
                 <button id="tabLoginBtn" class="auth-tab active">Bejelentkezés</button>
                 <button id="tabRegisterBtn" class="auth-tab">Fiók létrehozása</button>
@@ -64,11 +66,12 @@
                 <span class="brand-logo">📐</span>
                 <div>
                     <h2>Alaprajz Tervező</h2>
-                    <span class="version-badge">v2.3 (Osztott 2D/3D)</span>
+                    <span class="version-badge">v2.4 (3D Kamera &amp; Lobbi)</span>
                 </div>
             </div>
 
             <button id="createNewPlanBtn" class="new-plan-cta">+ Új üres terv indítása</button>
+            <button id="dashboardJoinLobbyBtn" class="dashboard-join-lobby-btn">🔗 Csatlakozás lobbihoz linkkel</button>
 
             <nav class="dashboard-nav">
                 <button class="dash-nav-btn active" data-tab="my-plans">
@@ -147,9 +150,10 @@
                         <h3>⌨️ 2D / 3D Gyorsbillentyűk és Vezérlés</h3>
                         <ul class="shortcut-list">
                             <li><kbd>Bal klikk (2D)</kbd> <span>Elem kijelölése vagy új fal/nyílászáró/bútor lerakása</span></li>
-                            <li><kbd>Bal klikk + Húzás (3D)</kbd> <span>3D épületmodell szabad forgatása (Orbit)</span></li>
-                            <li><kbd>Jobb klikk + Húzás (3D)</kbd> <span>3D kamera oldalirányú eltolása (Panning)</span></li>
-                            <li><kbd>Görgő (3D)</kbd> <span>3D kamera közelítése / távolítása</span></li>
+                            <li><kbd>Bal klikk + Húzás (3D)</kbd> <span>Külső Nézet: 3D épületmodell szabad forgatása (Orbit)</span></li>
+                            <li><kbd>Jobb klikk + Húzás (3D)</kbd> <span>Külső Nézet: 3D kamera oldalirányú eltolása (Panning)</span></li>
+                            <li><kbd>Görgő (3D)</kbd> <span>Külső Nézet: 3D kamera közelítése / távolítása</span></li>
+                            <li><kbd>W A S D</kbd> / <kbd>Nyilak</kbd> <span>Belső Séta: Játékosként bejárás a helyiségekben (+ Shift: futás)</span></li>
                             <li><kbd>Középső egérgomb (2D)</kbd> <span>Végtelenített 2D rajzvászon mozgatása</span></li>
                             <li><kbd>R</kbd> billentyű <span>Bútor 45°-os forgatása / Ajtó nyitásirány váltása</span></li>
                             <li><kbd>Ctrl</kbd> + <kbd>Z</kbd> <span>Utolsó művelet visszavonása (szintenként 20 lépésig)</span></li>
@@ -253,10 +257,20 @@
             <!-- 3D NÉZETI SEGÉDLET (Kizárólag 3D nézetben látszik a bal sávon) -->
             <div id="left3DInfoGroup" style="display: none; flex-direction: column; gap: 8px; margin-bottom: 10px;">
                 <h2>🧊 3D Megjelenítés</h2>
-                <div class="databar" style="font-size: 13px; line-height: 1.5;">
+                <div class="databar" id="left3DInfoContent" style="font-size: 13px; line-height: 1.5;">
                     <p style="display:block;"><strong>🖱️ Bal gomb + húzás:</strong><br>Épület forgatása</p>
                     <p style="display:block;"><strong>🖱️ Jobb gomb + húzás:</strong><br>Kamera eltolása</p>
                     <p style="display:block;"><strong>🖱️ Egérgörgő:</strong><br>Közelítés / Távolítás</p>
+                </div>
+                <div class="sidebar-section-divider"></div>
+            </div>
+
+            <!-- 10. HÉT: 3D KAMERA MÓD VÁLASZTÓ (3D ÉS OSZTOTT NÉZETBEN LÁTSZIK) -->
+            <div id="left3DCameraModeGroup" style="display: none; flex-direction: column; gap: 6px; margin-bottom: 6px;">
+                <h2>🎥 3D Kamera Mód</h2>
+                <div class="camera-mode-toggle">
+                    <button id="cameraOrbitBtn" class="tool-btn active">🌐 Külső Nézet</button>
+                    <button id="cameraWalkBtn" class="tool-btn">🚶 Belső Séta</button>
                 </div>
                 <div class="sidebar-section-divider"></div>
             </div>
@@ -291,6 +305,8 @@
 
                 <div class="topbar-right">
                     <button id="reset3DCameraBtn" class="mini-top-btn" style="display: none;">🎥 Kamera alaphelyzet</button>
+                    <div id="lobbyAvatarsBar" class="lobby-avatars-bar" style="display: none;" title="Csatlakozott résztvevők"></div>
+                    <button id="lobbyBtn" class="mini-top-btn lobby-top-btn">🌐 Közös Lobbi</button>
                 </div>
             </div>
 
@@ -306,8 +322,14 @@
                 </div>
 
                 <div id="pane-3d" class="viewport-pane pane-3d" style="display: none;">
-                    <div class="viewport-badge badge-3d">🧊 3D Élő Nézet</div>
+                    <div class="viewport-badge badge-3d">🧊 3D Külső Nézet</div>
                     <div id="three-container" class="three-viewport"></div>
+                    <div id="walkHudOverlay" class="walk-hud-overlay" style="display: none;">
+                        <div id="walkCrosshair" class="walk-crosshair"></div>
+                        <div id="walkControlsHint" class="walk-controls-hint">
+                            <strong>🚶 Belső Séta</strong> • Kattints a nézetbe a körbenézéshez • <kbd>W A S D</kbd>: Séta • <kbd>Shift</kbd>: Futás
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -423,8 +445,80 @@
         </div> 
     </div>
 
+    <!-- ==================== 4. 10. HÉT: KÖZÖS SZERKESZTŐI LOBBI MODÁL ==================== -->
+    <div id="lobbyModal" class="lobby-modal-backdrop" style="display: none;">
+        <div class="lobby-modal-card">
+            <div class="lobby-modal-header">
+                <div>
+                    <h2>🌐 Közös Szerkesztői Lobbi</h2>
+                    <p>Valós idejű szerverkapcsolat és meghívó link kezelése</p>
+                </div>
+                <button id="closeLobbyModalBtn" class="lobby-modal-close" title="Bezárás">✕</button>
+            </div>
+
+            <div id="lobbyConnStatusBadge" class="lobby-conn-badge status-disconnected">
+                ⚪ Nincs aktív valós idejű kapcsolat
+            </div>
+
+            <p id="lobbyErrorMsg" class="auth-error" style="display: none;"></p>
+
+            <!-- NINCS AKTÍV LOBBI: LÉTREHOZÁS VAGY CSATLAKOZÁS -->
+            <div id="lobbySetupSection" class="lobby-section-stack">
+                <div id="lobbyCreateCard" class="lobby-action-card">
+                    <h3>✨ Új közös lobbi létrehozása</h3>
+                    <p>Indíts valós idejű szerkesztői lobbit a jelenlegi alaprajzból, és oszd meg az egyedi meghívó linket a csapatoddal.</p>
+                    <button id="createLobbyBtn" class="primary-auth-btn" style="margin-top: 4px;">🚀 Lobbi indítása és link generálása</button>
+                </div>
+
+                <div class="lobby-action-card">
+                    <h3>🔗 Csatlakozás meghívó linkkel vagy kóddal</h3>
+                    <p>Illeszd be a kapott meghívó linket (<code>?lobby=...</code>) vagy a 8 karakteres lobbi kódot:</p>
+                    <div class="lobby-join-row">
+                        <input type="text" id="joinLobbyInput" placeholder="Pl. https://.../?lobby=AB12-CD34 vagy AB12-CD34">
+                        <button id="joinLobbyBtn" class="card-btn primary">Csatlakozás</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AKTÍV LOBBI NÉZET -->
+            <div id="lobbyActiveSection" class="lobby-section-stack" style="display: none;">
+                <div class="lobby-info-banner">
+                    <div>
+                        <small>Aktív terv</small>
+                        <strong id="lobbyPlanTitleDisplay">Közös alaprajz</strong>
+                    </div>
+                    <div class="lobby-meta-pills">
+                        <span class="lobby-code-pill">Kód: <strong id="lobbyActiveCodeDisplay">----</strong></span>
+                        <span id="lobbyRoleBadge" class="lobby-role-pill">👤 Résztvevő</span>
+                    </div>
+                </div>
+
+                <div class="lobby-action-card">
+                    <h3>🔗 Meghívó hivatkozás megosztása</h3>
+                    <div class="lobby-invite-row">
+                        <input type="text" id="lobbyInviteUrlInput" readonly>
+                        <button id="copyInviteLinkBtn" class="card-btn primary">📋 Link másolása</button>
+                    </div>
+                </div>
+
+                <div class="lobby-action-card">
+                    <h3>👥 Csatlakozott résztvevők (<span id="lobbyParticipantCount">0</span>)</h3>
+                    <div id="lobbyParticipantsList" class="lobby-participants-list"></div>
+                </div>
+
+                <div class="lobby-footer-actions">
+                    <button id="closeLobbyForAllBtn" class="danger-outline-btn" style="display: none;">🛑 Lobbi lezárása</button>
+                    <button id="leaveLobbyBtn" class="card-btn danger">🚪 Kilépés a lobbiból</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="lobbyToast" class="lobby-toast"></div>
+
     <script src="state.js"></script>
     <script src="auth.js"></script> 
+    <script src="realtime.js"></script>
     <script src="helpers.js"></script>
     <script src="draw.js"></script>
     <script src="view3d.js"></script>
