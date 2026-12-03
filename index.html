@@ -22,9 +22,8 @@
     <div id="login-screen" class="login-wrapper">
         <div class="auth-card">
             <div class="auth-brand">
-                <div class="brand-icon">📐</div>
-                <h1>Alaprajz Tervező</h1>
-                <p>2D/3D CAD Webes Tervezőrendszer</p>
+                <h1 class="wordmark"><span>ALAPRAJZ</span>TERVEZŐ</h1>
+                <p>Jelentkezz be a folytatáshoz</p>
             </div>
 
             <div id="loginLobbyInviteBanner" class="lobby-invite-notice" style="display: none;"></div>
@@ -63,34 +62,39 @@
         
         <aside class="dashboard-sidebar">
             <div class="sidebar-brand">
-                <span class="brand-logo">📐</span>
-                <div>
-                    <h2>Alaprajz Tervező</h2>
-                    <span class="version-badge">v2.4 (3D Kamera &amp; Lobbi)</span>
-                </div>
+                <div class="wordmark sidebar-wordmark"><span>ALAPRAJZ</span>TERVEZŐ</div>
+                <span class="version-badge">v2.5</span>
             </div>
 
-            <button id="createNewPlanBtn" class="new-plan-cta">+ Új üres terv indítása</button>
-            <button id="dashboardJoinLobbyBtn" class="dashboard-join-lobby-btn">🔗 Csatlakozás lobbihoz linkkel</button>
+            <button id="createNewPlanBtn" class="new-plan-cta">+ Új üres terv</button>
+            <button id="dashboardJoinLobbyBtn" class="dashboard-join-lobby-btn">Csatlakozás lobbihoz</button>
 
             <nav class="dashboard-nav">
                 <button class="dash-nav-btn active" data-tab="my-plans">
-                    <span class="nav-icon">📁</span> Saját tervek
+                    Saját tervek
                     <span id="myPlansCountBadge" class="nav-badge">0</span>
                 </button>
                 <button class="dash-nav-btn" data-tab="templates">
-                    <span class="nav-icon">🏛️</span> Sablonok
+                    Sablonok
+                </button>
+                <button class="dash-nav-btn" data-tab="shared-plans">
+                    Közös munkák
+                    <span id="sharedPlansCountBadge" class="nav-badge">0</span>
+                </button>
+                <button class="dash-nav-btn" data-tab="friends">
+                    Ismerősök
+                    <span id="friendsCountBadge" class="nav-badge">0</span>
                 </button>
                 <button class="dash-nav-btn" data-tab="trash">
-                    <span class="nav-icon">🗑️</span> Lomtár
+                    Lomtár
                     <span id="trashCountBadge" class="nav-badge">0</span>
                 </button>
                 <div class="nav-divider"></div>
                 <button class="dash-nav-btn" data-tab="help">
-                    <span class="nav-icon">❓</span> Súgó és Irányítás
+                    Súgó és irányítás
                 </button>
                 <button class="dash-nav-btn" data-tab="settings">
-                    <span class="nav-icon">⚙️</span> Beállítások
+                    Beállítások
                 </button>
             </nav>
 
@@ -107,26 +111,27 @@
         </aside>
 
         <main class="dashboard-main">
-            <div id="localCacheRecoveryBanner" class="cache-recovery-banner" style="display: none;">
-                <div class="cache-banner-info">
-                    <strong>💾 Automatikusan mentett munkamenet található a böngésző memóriájában!</strong>
-                    <span id="cacheRecoveryDetails">Terv: -</span>
-                </div>
-                <div class="cache-banner-actions">
-                    <button id="restoreCacheBtn" class="card-btn primary">Folytatás a Cache-ből</button>
-                    <button id="discardCacheBtn" class="card-btn danger">Elvetés</button>
-                </div>
-            </div>
-
             <header class="dashboard-header">
                 <div>
                     <h1 id="dashboardSectionTitle">Saját tervek</h1>
                     <p id="dashboardSectionSubtitle">Kezeld a felhőbe mentett építészeti alaprajzaidat.</p>
                 </div>
                 <div class="header-actions" id="searchBarContainer">
-                    <input type="text" id="planSearchInput" class="search-input" placeholder="🔍 Keresés a tervek között...">
+                    <input type="text" id="planSearchInput" class="search-input" placeholder="Keresés a tervek között...">
                 </div>
             </header>
+
+            <!-- 8. / 13. HÉT: BÖNGÉSZŐ CACHE VISSZAÁLLÍTÓ BANNER -->
+            <div id="localCacheRecoveryBanner" class="cache-recovery-banner" style="display: none;">
+                <div class="cache-recovery-text">
+                    <strong>Nem mentett helyi munkamenet található</strong>
+                    <span id="localCacheRecoveryDetails">A böngésző helyi tárhelyéből egy kattintással visszaállíthatod.</span>
+                </div>
+                <div class="cache-recovery-actions">
+                    <button id="restoreCacheBtn" class="card-btn primary">Munka visszaállítása</button>
+                    <button id="discardCacheBtn" class="card-btn secondary">Elvetés</button>
+                </div>
+            </div>
 
             <section id="tab-my-plans" class="dash-tab-content active">
                 <div id="saved-plans-list" class="plans-grid"></div>
@@ -136,9 +141,38 @@
                 <div id="templates-list" class="plans-grid"></div>
             </section>
 
+            <section id="tab-shared-plans" class="dash-tab-content" style="display: none;">
+                <div id="shared-plans-list" class="plans-grid"></div>
+            </section>
+
+            <section id="tab-friends" class="dash-tab-content" style="display: none;">
+                <div class="friends-add-bar">
+                    <div class="friends-add-input-row">
+                        <input type="email" id="friendEmailInput" class="search-input friends-email-input" placeholder="Ismerős e-mail címe (pl. pelda@egyetem.hu)...">
+                        <button id="addFriendBtn" class="card-btn primary friends-add-btn">Ismerős bejelölése</button>
+                    </div>
+                    <p id="friendActionFeedback" class="friend-feedback-msg" style="display: none;"></p>
+                </div>
+
+                <div id="incomingRequestsSection" class="friends-subsection" style="display: none;">
+                    <h2 class="friends-section-heading">Bejövő ismerősnek jelölések</h2>
+                    <div id="incoming-requests-list" class="friends-grid"></div>
+                </div>
+
+                <div class="friends-subsection">
+                    <h2 class="friends-section-heading">Ismerőseim</h2>
+                    <div id="friends-list" class="friends-grid"></div>
+                </div>
+
+                <div id="outgoingRequestsSection" class="friends-subsection" style="display: none;">
+                    <h2 class="friends-section-heading">Elküldött jelölések</h2>
+                    <div id="outgoing-requests-list" class="friends-grid"></div>
+                </div>
+            </section>
+
             <section id="tab-trash" class="dash-tab-content" style="display: none;">
                 <div class="trash-Banner">
-                    <span>A lomtárba helyezett tervek bármikor visszaállíthatók vagy véglegesen törölhetők.</span>
+                    <span>A lomtárba helyezett tervek 30 napig visszaállíthatók, utána automatikusan véglegesen törlődnek.</span>
                     <button id="emptyTrashBtn" class="danger-outline-btn">Lomtár ürítése</button>
                 </div>
                 <div id="trash-plans-list" class="plans-grid"></div>
@@ -147,34 +181,34 @@
             <section id="tab-help" class="dash-tab-content" style="display: none;">
                 <div class="help-grid">
                     <div class="help-card">
-                        <h3>⌨️ 2D / 3D Gyorsbillentyűk és Vezérlés</h3>
+                        <h3>2D / 3D gyorsbillentyűk és vezérlés</h3>
                         <ul class="shortcut-list">
                             <li><kbd>Bal klikk (2D)</kbd> <span>Elem kijelölése vagy új fal/nyílászáró/bútor lerakása</span></li>
-                            <li><kbd>Bal klikk + Húzás (3D)</kbd> <span>Külső Nézet: 3D épületmodell szabad forgatása (Orbit)</span></li>
-                            <li><kbd>Jobb klikk + Húzás (3D)</kbd> <span>Külső Nézet: 3D kamera oldalirányú eltolása (Panning)</span></li>
-                            <li><kbd>Görgő (3D)</kbd> <span>Külső Nézet: 3D kamera közelítése / távolítása</span></li>
-                            <li><kbd>W A S D</kbd> / <kbd>Nyilak</kbd> <span>Belső Séta: Játékosként bejárás a helyiségekben (+ Shift: futás)</span></li>
-                            <li><kbd>Középső egérgomb (2D)</kbd> <span>Végtelenített 2D rajzvászon mozgatása</span></li>
-                            <li><kbd>R</kbd> billentyű <span>Bútor 45°-os forgatása / Ajtó nyitásirány váltása</span></li>
-                            <li><kbd>Ctrl</kbd> + <kbd>Z</kbd> <span>Utolsó művelet visszavonása (szintenként 20 lépésig)</span></li>
+                            <li><kbd>Bal klikk + húzás (3D)</kbd> <span>Külső nézet: épületmodell forgatása</span></li>
+                            <li><kbd>Jobb klikk + húzás (3D)</kbd> <span>Külső nézet: kamera eltolása</span></li>
+                            <li><kbd>Görgő (3D)</kbd> <span>Külső nézet: közelítés / távolítás</span></li>
+                            <li><kbd>W A S D</kbd> / <kbd>Nyilak</kbd> <span>Belső séta: mozgás a helyiségekben (+ Shift: futás)</span></li>
+                            <li><kbd>Középső egérgomb (2D)</kbd> <span>Rajzvászon mozgatása</span></li>
+                            <li><kbd>R</kbd> <span>Bútor 45°-os forgatása / ajtó nyitásirány váltása</span></li>
+                            <li><kbd>Ctrl</kbd> + <kbd>Z</kbd> <span>Utolsó művelet visszavonása (20 lépésig)</span></li>
                             <li><kbd>Delete</kbd> / <kbd>Backspace</kbd> <span>Kijelölt vagy kurzor alatti elem törlése</span></li>
                         </ul>
                     </div>
 
                     <div class="help-card">
-                        <h3>🧊 3D Motor & Osztott Nézet</h3>
+                        <h3>3D nézet és osztott képernyő</h3>
                         <div class="workflow-steps">
                             <div class="step-item">
-                                <strong>1. Osztott 2D/3D Képernyő:</strong>
-                                <p>A felső sáv <em>◫ Osztott (2D/3D)</em> gombjával párhuzamosan szerkeszthetsz 2D-ben, miközben a jobb oldali 3D modell valós időben frissül. A két nézet aránya a középső sávval állítható.</p>
+                                <strong>1. Osztott 2D/3D képernyő</strong>
+                                <p>Az <em>Osztott (2D/3D)</em> nézetben egyszerre szerkeszthetsz 2D-ben és követheted a változásokat 3D-ben. A két panel aránya a középső elválasztóval állítható.</p>
                             </div>
                             <div class="step-item">
-                                <strong>2. Valós idejű Nyílászáró Kivágások & 3D Bútorok:</strong>
-                                <p>Az ajtók és ablakok helyét a rendszer automatikusan kivágja a 3D falakból és térbeli modelleket helyez beléjük, a 2D bútorszimbólumok pedig 3D bútorokként jelennek meg.</p>
+                                <strong>2. Nyílászárók és 3D bútorok</strong>
+                                <p>Az ajtók és ablakok kivágásai automatikusan megjelennek a 3D falakban, a lerakott bútorszimbólumok pedig térbeli modellekként jelennek meg.</p>
                             </div>
                             <div class="step-item">
-                                <strong>3. Folyamatos Böngésző Cache:</strong>
-                                <p>Minden módosítás azonnal elmentődik a böngésző helyi memóriájába, így oldalfrissítéskor sem vész el a munka.</p>
+                                <strong>3. Helyi mentés</strong>
+                                <p>A szerkesztés közbeni módosítások automatikusan elmentődnek a böngésző helyi tárhelyébe.</p>
                             </div>
                         </div>
                     </div>
@@ -184,7 +218,7 @@
             <section id="tab-settings" class="dash-tab-content" style="display: none;">
                 <div class="settings-container">
                     <div class="settings-card">
-                        <h3>👤 Felhasználói Profil</h3>
+                        <h3>Felhasználói profil</h3>
                         <div class="form-group">
                             <label for="settingsNameInput">Megjelenített név</label>
                             <div style="display: flex; gap: 10px;">
@@ -192,18 +226,18 @@
                                 <button id="saveProfileBtn" class="tool-btn active">Mentés</button>
                             </div>
                         </div>
-                        <p id="profileSaveFeedback" class="feedback-msg" style="display: none;">Profil sikeresen frissítve!</p>
+                        <p id="profileSaveFeedback" class="feedback-msg" style="display: none;">Profil frissítve.</p>
                     </div>
 
                     <div class="settings-card">
-                        <h3>🛠️ Szerkesztő Alapértelmezések</h3>
+                        <h3>Szerkesztő alapértelmezések</h3>
                         <div class="form-group">
                             <label for="settingDefaultThickness">Alapértelmezett falvastagság (px): <span id="settingThicknessVal">20</span></label>
                             <input type="range" id="settingDefaultThickness" min="5" max="40" value="20">
                         </div>
 
                         <div class="form-group">
-                            <label for="settingGridSize">Rácsháló sűrűsége (GRID_SIZE): <span id="settingGridVal">20</span> px</label>
+                            <label for="settingGridSize">Rácsháló sűrűsége: <span id="settingGridVal">20</span> px</label>
                             <input type="range" id="settingGridSize" min="10" max="50" step="5" value="20">
                         </div>
 
@@ -215,8 +249,29 @@
                             </select>
                         </div>
 
+                        <div class="form-group">
+                            <label for="settingAutoCloudSave">Automatikus felhőmentés (mentett terveknél)</label>
+                            <select id="settingAutoCloudSave" class="settings-select">
+                                <option value="0">Kikapcsolva (csak kézi felhőmentés)</option>
+                                <option value="1">1 percenként</option>
+                                <option value="5">5 percenként</option>
+                                <option value="10">10 percenként</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group settings-toggle-row">
+                            <div>
+                                <label for="settingDarkMode" style="margin: 0; font-weight: 600;">Sötét téma (Dark Mode)</label>
+                                <small class="settings-sub-hint">A főmenü és a 2D rajzvászon sötét színvilágra vált.</small>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingDarkMode">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+
                         <button id="saveEditorSettingsBtn" class="tool-btn active" style="margin-top: 10px;">Beállítások alkalmazása</button>
-                        <p id="settingsSaveFeedback" class="feedback-msg" style="display: none;">Beállítások elmentve!</p>
+                        <p id="settingsSaveFeedback" class="feedback-msg" style="display: none;">Beállítások elmentve.</p>
                     </div>
                 </div>
             </section>
@@ -230,63 +285,77 @@
         <div class="toolbar left-toolbar">
             
             <!-- 2D RAJZESZKÖZÖK CSOPORTJA (3D nézetben automatikusan elrejtődik) -->
-            <div id="left2DToolsGroup" style="display: flex; flex-direction: column; gap: 5px;">
-                <h2>Építészeti Elemek</h2>
-                <button id="selectBtn" class="tool-btn">🖱️ Kijelölés / Szerkesztés</button>
-                <button id="wallsBtn" class="tool-btn active">🧱 Fal rajzolása</button>
-                <button id="windowsBtn" class="tool-btn">🪟 Ablak beillesztése</button>
-                <button id="doorsBtn" class="tool-btn">🚪 Ajtó beillesztése</button>
+            <div id="left2DToolsGroup" class="sidebar-group">
+                <h2>Építészeti elemek</h2>
+                <button id="selectBtn" class="tool-btn">Kijelölés / Szerkesztés</button>
+                <button id="wallsBtn" class="tool-btn active">Fal rajzolása</button>
+                <button id="windowsBtn" class="tool-btn">Ablak beillesztése</button>
+                <button id="doorsBtn" class="tool-btn">Ajtó beillesztése</button>
                 
-                <button id="ninetyDegreeBtn" class="ninety-degree-btn" style="margin-top: 4px;">90° mode OFF</button>
+                <button id="ninetyDegreeBtn" class="ninety-degree-btn">90° mágnes: Ki</button>
 
                 <div class="sidebar-section-divider"></div>
 
-                <h2>Pauszpapír & Nézet</h2>
-                <label for="bgUpload" class="tool-btn" style="text-align: center; display: block; background-color: #F4F0E4; color: rgb(41, 40, 40); cursor: pointer; font-size: 14px;">
-                    📄 Alaprajz feltöltése
+                <h2>Háttérkép és nézet</h2>
+                <label for="bgUpload" class="tool-btn upload-btn">
+                    Alaprajz kép feltöltése
                 </label>
                 <input type="file" id="bgUpload" accept="image/*" style="display: none;">
-                <p style="font-size: 13px; margin: 4px 0 2px 0;">Áttetszőség: <span id="opacityDisplay">1.00</span></p>
-                <input type="range" id="opacitySlider" min="0" max="1" step="0.01" value="1" style="width: 100%;">
+                <p class="slider-label">Áttetszőség: <span id="opacityDisplay">1.00</span></p>
+                <input type="range" id="opacitySlider" min="0" max="1" step="0.01" value="1">
 
-                <button id="isDrawingBtn" class="isDrawing-btn active" style="background-color: #44A194; width: 100%; text-align: center; margin-top: 6px; font-size: 14px;">Show Plans: On</button>
+                <button id="isDrawingBtn" class="isDrawing-btn active">Tervrajz látható: Be</button>
 
                 <div class="sidebar-section-divider"></div>
             </div>
 
             <!-- 3D NÉZETI SEGÉDLET (Kizárólag 3D nézetben látszik a bal sávon) -->
-            <div id="left3DInfoGroup" style="display: none; flex-direction: column; gap: 8px; margin-bottom: 10px;">
-                <h2>🧊 3D Megjelenítés</h2>
-                <div class="databar" id="left3DInfoContent" style="font-size: 13px; line-height: 1.5;">
-                    <p style="display:block;"><strong>🖱️ Bal gomb + húzás:</strong><br>Épület forgatása</p>
-                    <p style="display:block;"><strong>🖱️ Jobb gomb + húzás:</strong><br>Kamera eltolása</p>
-                    <p style="display:block;"><strong>🖱️ Egérgörgő:</strong><br>Közelítés / Távolítás</p>
+            <div id="left3DInfoGroup" class="sidebar-group" style="display: none;">
+                <h2>3D irányítás</h2>
+                <div class="databar info-databar" id="left3DInfoContent">
+                    <p><strong>Bal gomb + húzás</strong><span>Épület forgatása</span></p>
+                    <p><strong>Jobb gomb + húzás</strong><span>Kamera eltolása</span></p>
+                    <p><strong>Egérgörgő</strong><span>Közelítés / távolítás</span></p>
                 </div>
                 <div class="sidebar-section-divider"></div>
             </div>
 
             <!-- 10. HÉT: 3D KAMERA MÓD VÁLASZTÓ (3D ÉS OSZTOTT NÉZETBEN LÁTSZIK) -->
-            <div id="left3DCameraModeGroup" style="display: none; flex-direction: column; gap: 6px; margin-bottom: 6px;">
-                <h2>🎥 3D Kamera Mód</h2>
+            <div id="left3DCameraModeGroup" class="sidebar-group" style="display: none;">
+                <h2>3D kamera mód</h2>
                 <div class="camera-mode-toggle">
-                    <button id="cameraOrbitBtn" class="tool-btn active">🌐 Külső Nézet</button>
-                    <button id="cameraWalkBtn" class="tool-btn">🚶 Belső Séta</button>
+                    <button id="cameraOrbitBtn" class="tool-btn active">Külső nézet</button>
+                    <button id="cameraWalkBtn" class="tool-btn">Belső séta</button>
                 </div>
                 <div class="sidebar-section-divider"></div>
             </div>
 
-            <h2>Emeletkezelés</h2>
-            <div style="display: flex; gap: 6px;">
-                <button id="switchToLowerFloorBtn" class="floor-btn" style="flex: 1; text-align: center; background-color: #34495e;">▼ Alsó</button>
-                <button id="switchToUpperFloorBtn" class="floor-btn" style="flex: 1; text-align: center; background-color: #44A194;">▲ Felső</button>
+            <h2>Szintek</h2>
+            <div class="floor-btn-row">
+                <button id="switchToLowerFloorBtn" class="floor-btn">Alsó</button>
+                <button id="switchToUpperFloorBtn" class="floor-btn">Felső</button>
             </div>
-            <div class="floor-indicator" id="floorIndicator" style="margin-top: 4px; padding: 10px;">
-                <p style="font-size: 13px; margin: 0;">Aktuális szint: <span id="currentFloorDisplay">1</span>. emelet</p>
+            <div class="floor-indicator" id="floorIndicator">
+                <p>Aktuális szint <span><span id="currentFloorDisplay">1</span>. emelet</span></p>
+            </div>
+            <div class="floor-pattern-box">
+                <label for="floorPatternSelect">Szint alap padlómintája</label>
+                <select id="floorPatternSelect" class="prop-select">
+                    <option value="smooth">Alap (egyszínű)</option>
+                    <option value="parquet">Parketta (fa)</option>
+                    <option value="herringbone">Halszálka parketta</option>
+                    <option value="tile">Járólap / csempe</option>
+                    <option value="checker">Sakktábla padló</option>
+                    <option value="marble">Márvány</option>
+                    <option value="concrete">Beton / kő</option>
+                </select>
             </div>
 
-            <button id="clearBtn" class="clear-btn" style="margin-top: auto;">Vászon törlése</button>
-            <button id="backToMenuBtn" class="clear-btn" style="background-color: #f39c12; margin-top: 6px;">Vissza a Főmenübe</button>           
-            <button id="logoutBtn" class="clear-btn" style="background-color: #34495e; margin-top: 6px;">Kijelentkezés</button>
+            <div class="sidebar-bottom-actions">
+                <button id="clearBtn" class="sidebar-action-btn danger">Vászon törlése</button>
+                <button id="backToMenuBtn" class="sidebar-action-btn">Vissza a főmenübe</button>
+                <button id="logoutBtn" class="sidebar-action-btn muted">Kijelentkezés</button>
+            </div>
         </div>
         
         <!-- KÖZPONTI MUNKATERÜLET: FELSŐ NÉZETVÁLTÓ SÁV + 2D VÁSZON ÉS 3D WEBGL NÉZET -->
@@ -294,26 +363,31 @@
             <div class="workspace-topbar">
                 <div class="topbar-left">
                     <span id="activePlanTitleDisplay" class="active-plan-name">Új alaprajz</span>
-                    <span id="cacheStatusBadge" class="cache-status-badge local">💾 Cache: Kész</span>
+                    <span id="cacheStatusBadge" class="cache-status-badge local">Helyi mentés kész</span>
                 </div>
 
                 <div class="view-mode-switcher">
-                    <button id="view2DBtn" class="view-switch-btn active">📐 2D Tervrajz</button>
-                    <button id="viewSplitBtn" class="view-switch-btn">◫ Osztott (2D/3D)</button>
-                    <button id="view3DBtn" class="view-switch-btn">🧊 3D Nézet</button>
+                    <button id="view2DBtn" class="view-switch-btn active">2D Tervrajz</button>
+                    <button id="viewSplitBtn" class="view-switch-btn">Osztott (2D/3D)</button>
+                    <button id="view3DBtn" class="view-switch-btn">3D Nézet</button>
                 </div>
 
                 <div class="topbar-right">
-                    <button id="reset3DCameraBtn" class="mini-top-btn" style="display: none;">🎥 Kamera alaphelyzet</button>
+                    <button id="reset3DCameraBtn" class="mini-top-btn" style="display: none;">Kamera alaphelyzet</button>
+                    <span id="collabSyncBadge" class="collab-sync-badge synced" style="display: none;">2D Élő</span>
                     <div id="lobbyAvatarsBar" class="lobby-avatars-bar" style="display: none;" title="Csatlakozott résztvevők"></div>
-                    <button id="lobbyBtn" class="mini-top-btn lobby-top-btn">🌐 Közös Lobbi</button>
+                    <button id="lobbyBtn" class="mini-top-btn lobby-top-btn">Közös lobbi</button>
                 </div>
             </div>
 
             <!-- Vászon Konténer (2D Canvas + Átméretezhető Elválasztó + 3D Three.js konténer) -->
             <div class="canvas-container mode-2d" id="canvasContainer">
                 <div id="pane-2d" class="viewport-pane pane-2d">
-                    <div class="viewport-badge badge-2d">📐 2D Szerkesztő</div>
+                    <div class="viewport-badge badge-2d">2D szerkesztő</div>
+                    <div id="collabReadOnlyBanner" class="collab-readonly-banner" style="display: none;">
+                        <span>Közös szerkesztés jelenleg csak 2D Tervrajz módban aktív</span>
+                        <button id="switchTo2DFromBannerBtn" class="mini-banner-btn">Váltás 2D módra</button>
+                    </div>
                     <canvas id="floorplan" width="1000" height="700"></canvas>
                 </div>
 
@@ -322,12 +396,12 @@
                 </div>
 
                 <div id="pane-3d" class="viewport-pane pane-3d" style="display: none;">
-                    <div class="viewport-badge badge-3d">🧊 3D Külső Nézet</div>
+                    <div class="viewport-badge badge-3d">3D külső nézet</div>
                     <div id="three-container" class="three-viewport"></div>
                     <div id="walkHudOverlay" class="walk-hud-overlay" style="display: none;">
                         <div id="walkCrosshair" class="walk-crosshair"></div>
                         <div id="walkControlsHint" class="walk-controls-hint">
-                            <strong>🚶 Belső Séta</strong> • Kattints a nézetbe a körbenézéshez • <kbd>W A S D</kbd>: Séta • <kbd>Shift</kbd>: Futás
+                            <strong>Belső séta</strong> · Kattints a nézetbe a körbenézéshez · <kbd>W A S D</kbd> mozgás · <kbd>Shift</kbd> futás
                         </div>
                     </div>
                 </div>
@@ -339,12 +413,12 @@
             
             <!-- 3D FALBEÁLLÍTÁSOK PANEL (CSAK 3D NÉZETBEN LÁTSZIK!) -->
             <div class="toolbar" id="wall3DSettingsWidget" style="display: none;">
-                <h2>🧊 3D Falbeállítások</h2>
-                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
-                    <span>Falmagasság (cm):</span>
+                <h2>3D falbeállítások</h2>
+                <div class="slider-header-row">
+                    <span>Falmagasság (cm)</span>
                     <input type="number" id="wallHeightInputCm" value="270" min="100" max="500" step="10" class="mini-num-input">
                 </div>
-                <input type="range" id="wallHeightSliderCm" min="100" max="500" step="10" value="270" style="width: 100%;">
+                <input type="range" id="wallHeightSliderCm" min="100" max="500" step="10" value="270">
                 <label class="checkbox-row" title="Bekapcsolva az aktuális szint alatt lévő szintek is megjelennek; a felette lévő szintek rejtve maradnak.">
                     <input type="checkbox" id="showAllFloors3DCheckbox" checked>
                     <span>Alsóbb szintek megjelenítése 3D-ben</span>
@@ -355,25 +429,26 @@
             <div class="toolbar right-widget" id="rightFurnitureCatalogWidget">
                 <h2>Bútorkatalógus</h2>
                 <div class="category-tabs">
-                    <button class="cat-tab active" data-cat="living">🛋️ Nappali</button>
-                    <button class="cat-tab" data-cat="kitchen">🍳 Konyha</button>
-                    <button class="cat-tab" data-cat="bedroom">🛏️ Háló</button>
-                    <button class="cat-tab" data-cat="other">🛁 Egyéb</button>
+                    <button class="cat-tab active" data-cat="living">Nappali</button>
+                    <button class="cat-tab" data-cat="kitchen">Konyha</button>
+                    <button class="cat-tab" data-cat="bedroom">Háló</button>
+                    <button class="cat-tab" data-cat="other">Egyéb</button>
+                    <button class="cat-tab" data-cat="outdoor">Kültér</button>
                 </div>
                 <div id="furnitureCategoryItems" class="furniture-items-list"></div>
             </div>
 
             <!-- 2. ALAPÉRTELMEZETT ESZKÖZ CSÚSZKÁK (CSAK 2D NÉZETBEN LÁTSZIK!) -->
             <div class="toolbar" id="wallSettingsWidget" style="display:flex;">
-                <h2>Új Fal Vastagsága</h2>
-                <p style="font-size: 13px; margin: 2px 0;">Alap falvastagság: <strong id="thicknessDisplay">40</strong> cm</p>
-                <input type="range" id="thicknessSlider" min="5" max="40" value="20" style="width: 100%;">
+                <h2>Új fal vastagsága</h2>
+                <p class="slider-label">Alap falvastagság: <strong id="thicknessDisplay">40</strong> <span class="unit-label">cm</span></p>
+                <input type="range" id="thicknessSlider" min="5" max="40" value="20">
             </div>
 
             <div class="toolbar" id="furnitureSettingsWidget" style="display:none;">
-                <h2>Új Bútor Arány</h2>
-                <p style="font-size: 13px; margin: 2px 0;">Alap méretszorzó: <strong id="sizeDisplay">100</strong> %</p>
-                <input type="range" id="sizeSlider" min="50" max="200" value="100" style="width: 100%;">
+                <h2>Új bútor arány</h2>
+                <p class="slider-label">Alap méretszorzó: <strong id="sizeDisplay">100</strong> %</p>
+                <input type="range" id="sizeSlider" min="50" max="200" value="100">
             </div>
             
             <!-- 3. TULAJDONSÁGOK ÉS MENTÉS PANEL -->
@@ -381,39 +456,73 @@
                 <h2 id="propertiesWidgetTitle">Tulajdonságok</h2>
                 
                 <div id="emptySelectionBox" class="databar">
-                    <p>Kurzor alatt: <span id="infoType">-</span></p>
-                    <p>Méret: <span id="infoSize">-</span></p>
-                    <small class="hint-text">💡 Kattints egy elemre a vásznon a pontos (cm, fok) szerkesztéshez!</small>
+                    <p>Kurzor alatt <span id="infoType">-</span></p>
+                    <p>Méret <span id="infoSize">-</span></p>
+                    <small class="hint-text">Kattints egy elemre a vásznon a pontos méretek szerkesztéséhez.</small>
                 </div>
 
                 <div id="dynamicPropertyEditor" class="prop-editor-box" style="display: none;">
                     <div class="prop-header">
                         <span id="propElementTitle" class="prop-badge">Elem</span>
-                        <button id="closePropEditorBtn" class="prop-close-btn" title="Kijelölés megszüntetése">✕</button>
+                        <button id="closePropEditorBtn" class="prop-close-btn" title="Kijelölés megszüntetése">×</button>
                     </div>
 
+                    <div id="propLockBanner" class="prop-lock-banner" style="display: none;"></div>
+
                     <div id="propWallFields" class="prop-group" style="display: none;">
-                        <label>Fal hossza (cm):</label>
-                        <input type="number" id="inputWallLengthCm" min="10" max="5000" step="1">
-                        <label>Fal vastagsága (cm):</label>
-                        <input type="number" id="inputWallThicknessCm" min="10" max="120" step="2">
-                        <label>Irányszög (°):</label>
-                        <input type="number" id="inputWallAngleDeg" min="-180" max="360" step="1">
+                        <div id="propWallGeomFields" class="prop-group">
+                            <label>Fal hossza (<span class="unit-label">cm</span>)</label>
+                            <input type="number" id="inputWallLengthCm" min="10" max="5000" step="1">
+                            <label>Irányszög (°)</label>
+                            <input type="number" id="inputWallAngleDeg" min="-180" max="360" step="1">
+                        </div>
+                        <label>Fal vastagsága (<span class="unit-label">cm</span>)</label>
+                        <input type="number" id="inputWallThicknessCm" min="6" max="120" step="1">
+
+                        <label>Burkolandó oldal</label>
+                        <div class="wall-side-tabs" id="wallSideTabs">
+                            <button type="button" class="wall-side-btn active" data-side="both">Mindkét</button>
+                            <button type="button" class="wall-side-btn" data-side="A">A oldal</button>
+                            <button type="button" class="wall-side-btn" data-side="B">B oldal</button>
+                        </div>
+
+                        <label>Fal színe</label>
+                        <div class="wall-color-row">
+                            <input type="color" id="inputWallColor" value="#f8f9fa" class="wall-color-picker" title="Egyedi falszín">
+                            <div class="wall-color-swatches">
+                                <button type="button" class="color-swatch" data-color="#f8f9fa" style="background:#f8f9fa;" title="Fehér"></button>
+                                <button type="button" class="color-swatch" data-color="#f1e6d2" style="background:#f1e6d2;" title="Meleg bézs"></button>
+                                <button type="button" class="color-swatch" data-color="#cbd5e1" style="background:#cbd5e1;" title="Világosszürke"></button>
+                                <button type="button" class="color-swatch" data-color="#b85d43" style="background:#b85d43;" title="Téglavörös"></button>
+                                <button type="button" class="color-swatch" data-color="#8fb3a3" style="background:#8fb3a3;" title="Zsályazöld"></button>
+                                <button type="button" class="color-swatch" data-color="#6b8299" style="background:#6b8299;" title="Palakék"></button>
+                            </div>
+                        </div>
+                        <label>Fal textúrája</label>
+                        <select id="inputWallTexture" class="prop-select">
+                            <option value="smooth">Sima vakolat</option>
+                            <option value="brick">Tégla</option>
+                            <option value="concrete">Látszóbeton</option>
+                            <option value="wood">Fa burkolat</option>
+                            <option value="tile">Csempe</option>
+                            <option value="wallpaper">Csíkos tapéta</option>
+                        </select>
+                        <small class="prop-multi-hint">Tipp: Shift + kattintással vagy kerethúzással egyszerre több fal is kijelölhető.</small>
                     </div>
 
                     <div id="propWindowFields" class="prop-group" style="display: none;">
-                        <label>Ablak szélessége (cm):</label>
-                        <input type="number" id="inputWindowLengthCm" min="30" max="600" step="2">
-                        <label>Pozíció a fal mentén (%):</label>
+                        <label>Ablak szélessége (<span class="unit-label">cm</span>)</label>
+                        <input type="number" id="inputWindowLengthCm" min="20" max="600" step="1">
+                        <label>Pozíció a fal mentén (%)</label>
                         <input type="number" id="inputWindowPosPct" min="5" max="95" step="1">
                     </div>
 
                     <div id="propDoorFields" class="prop-group" style="display: none;">
-                        <label>Ajtó szélessége (cm):</label>
-                        <input type="number" id="inputDoorLengthCm" min="40" max="400" step="2">
-                        <label>Pozíció a fal mentén (%):</label>
+                        <label>Ajtó szélessége (<span class="unit-label">cm</span>)</label>
+                        <input type="number" id="inputDoorLengthCm" min="25" max="400" step="1">
+                        <label>Pozíció a fal mentén (%)</label>
                         <input type="number" id="inputDoorPosPct" min="5" max="95" step="1">
-                        <label>Nyitásirány (Forgatás):</label>
+                        <label>Nyitásirány</label>
                         <select id="inputDoorRotation" class="prop-select">
                             <option value="0">0 – Balos, befelé nyíló</option>
                             <option value="1">1 – Jobbos, befelé nyíló</option>
@@ -423,22 +532,54 @@
                     </div>
 
                     <div id="propFurnitureFields" class="prop-group" style="display: none;">
-                        <label>Szélesség (cm):</label>
-                        <input type="number" id="inputFurnWidthCm" min="20" max="1000" step="2">
-                        <label>Hosszúság / Mélység (cm):</label>
-                        <input type="number" id="inputFurnHeightCm" min="20" max="1000" step="2">
-                        <label>Forgatási szög (°):</label>
+                        <div id="propFurnSizeFields" class="prop-group">
+                            <label>Szélesség (<span class="unit-label">cm</span>)</label>
+                            <input type="number" id="inputFurnWidthCm" min="10" max="1000" step="1">
+                            <label>Mélység (<span class="unit-label">cm</span>)</label>
+                            <input type="number" id="inputFurnHeightCm" min="10" max="1000" step="1">
+                        </div>
+                        <label>Forgatási szög (°)</label>
                         <input type="number" id="inputFurnAngleDeg" min="-360" max="360" step="5">
+
+                        <!-- Padló / talaj zóna minta választó -->
+                        <div id="propFloorPatternField" class="prop-group" style="display: none;">
+                            <label>Felület mintája</label>
+                            <select id="inputFurnPattern" class="prop-select">
+                                <option value="parquet">Parketta (fa)</option>
+                                <option value="herringbone">Halszálka parketta</option>
+                                <option value="tile">Járólap / csempe</option>
+                                <option value="checker">Sakktábla padló</option>
+                                <option value="marble">Márvány</option>
+                                <option value="concrete">Beton / kő</option>
+                                <option value="paving">Térkő / terasz</option>
+                                <option value="grass">Fű (gyep)</option>
+                                <option value="soil">Föld / ágyás</option>
+                                <option value="gravel">Kavics</option>
+                                <option value="sand">Homok</option>
+                                <option value="water">Víz / kerti tó</option>
+                                <option value="smooth">Alap (egyszínű)</option>
+                            </select>
+                        </div>
+
+                        <!-- Parametrikus lépcső szakasz- és törés-szerkesztő -->
+                        <div id="propStairEditor" class="stair-editor-box" style="display: none;">
+                            <div class="stair-editor-header">
+                                <span>Szakaszok és törések</span>
+                                <button type="button" id="addStairBreakBtn" class="stair-add-btn">+ Törés</button>
+                            </div>
+                            <div id="stairSegmentsList" class="stair-segments-list"></div>
+                        </div>
                     </div>
 
-                    <button id="deleteSelectedElementBtn" class="prop-delete-btn">🗑️ Kijelölt elem törlése</button>
+                    <button id="deleteSelectedElementBtn" class="prop-delete-btn">Kijelölt elem törlése</button>
                 </div>
                 
                 <div class="export-actions-group">
-                    <button id="saveToCloudBtn" class="tool-btn export-btn">☁️ Mentés felhőbe</button>
-                    <div style="display: flex; gap: 5px;">
-                        <button id="saveAsPNGBtn" class="tool-btn export-btn" style="flex: 1;">🖼️ PNG</button>
-                        <button id="saveAsPDFBtn" class="tool-btn export-btn" style="flex: 1;">📄 PDF</button>
+                    <button id="saveToCloudBtn" class="tool-btn export-primary-btn">Mentés felhőbe</button>
+                    <div class="export-row">
+                        <button id="saveAsPNGBtn" class="tool-btn export-secondary-btn">PNG</button>
+                        <button id="saveAsPDFBtn" class="tool-btn export-secondary-btn">PDF</button>
+                        <button id="saveAsDXFBtn" class="tool-btn export-secondary-btn" title="Szabványos mérnöki CAD export (AutoCAD / ArchiCAD)">DXF</button>
                     </div>
                 </div>
             </div>
@@ -450,14 +591,14 @@
         <div class="lobby-modal-card">
             <div class="lobby-modal-header">
                 <div>
-                    <h2>🌐 Közös Szerkesztői Lobbi</h2>
+                    <h2>Közös Szerkesztői Lobbi</h2>
                     <p>Valós idejű szerverkapcsolat és meghívó link kezelése</p>
                 </div>
-                <button id="closeLobbyModalBtn" class="lobby-modal-close" title="Bezárás">✕</button>
+                <button id="closeLobbyModalBtn" class="lobby-modal-close" title="Bezárás">×</button>
             </div>
 
             <div id="lobbyConnStatusBadge" class="lobby-conn-badge status-disconnected">
-                ⚪ Nincs aktív valós idejű kapcsolat
+                Nincs aktív valós idejű kapcsolat
             </div>
 
             <p id="lobbyErrorMsg" class="auth-error" style="display: none;"></p>
@@ -465,13 +606,13 @@
             <!-- NINCS AKTÍV LOBBI: LÉTREHOZÁS VAGY CSATLAKOZÁS -->
             <div id="lobbySetupSection" class="lobby-section-stack">
                 <div id="lobbyCreateCard" class="lobby-action-card">
-                    <h3>✨ Új közös lobbi létrehozása</h3>
+                    <h3>Új közös lobbi létrehozása</h3>
                     <p>Indíts valós idejű szerkesztői lobbit a jelenlegi alaprajzból, és oszd meg az egyedi meghívó linket a csapatoddal.</p>
-                    <button id="createLobbyBtn" class="primary-auth-btn" style="margin-top: 4px;">🚀 Lobbi indítása és link generálása</button>
+                    <button id="createLobbyBtn" class="primary-auth-btn" style="margin-top: 4px;">Lobbi indítása és link generálása</button>
                 </div>
 
                 <div class="lobby-action-card">
-                    <h3>🔗 Csatlakozás meghívó linkkel vagy kóddal</h3>
+                    <h3>Csatlakozás meghívó linkkel vagy kóddal</h3>
                     <p>Illeszd be a kapott meghívó linket (<code>?lobby=...</code>) vagy a 8 karakteres lobbi kódot:</p>
                     <div class="lobby-join-row">
                         <input type="text" id="joinLobbyInput" placeholder="Pl. https://.../?lobby=AB12-CD34 vagy AB12-CD34">
@@ -489,27 +630,61 @@
                     </div>
                     <div class="lobby-meta-pills">
                         <span class="lobby-code-pill">Kód: <strong id="lobbyActiveCodeDisplay">----</strong></span>
-                        <span id="lobbyRoleBadge" class="lobby-role-pill">👤 Résztvevő</span>
+                        <span id="lobbyRoleBadge" class="lobby-role-pill">Résztvevő</span>
                     </div>
                 </div>
 
+                <div id="lobbySyncSummary" class="lobby-sync-summary">
+                    2D adatszinkron aktív • Determinisztikus konfliktusvédelem bekapcsolva
+                </div>
+
                 <div class="lobby-action-card">
-                    <h3>🔗 Meghívó hivatkozás megosztása</h3>
+                    <h3>Meghívó hivatkozás megosztása</h3>
                     <div class="lobby-invite-row">
                         <input type="text" id="lobbyInviteUrlInput" readonly>
-                        <button id="copyInviteLinkBtn" class="card-btn primary">📋 Link másolása</button>
+                        <button id="copyInviteLinkBtn" class="card-btn primary">Link másolása</button>
                     </div>
                 </div>
 
                 <div class="lobby-action-card">
-                    <h3>👥 Csatlakozott résztvevők (<span id="lobbyParticipantCount">0</span>)</h3>
+                    <h3>Csatlakozott résztvevők (<span id="lobbyParticipantCount">0</span>)</h3>
                     <div id="lobbyParticipantsList" class="lobby-participants-list"></div>
                 </div>
 
                 <div class="lobby-footer-actions">
-                    <button id="closeLobbyForAllBtn" class="danger-outline-btn" style="display: none;">🛑 Lobbi lezárása</button>
-                    <button id="leaveLobbyBtn" class="card-btn danger">🚪 Kilépés a lobbiból</button>
+                    <button id="closeLobbyForAllBtn" class="danger-outline-btn" style="display: none;">Lobbi lezárása</button>
+                    <button id="leaveLobbyBtn" class="card-btn danger">Kilépés a lobbiból</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 5. 12. HÉT: PROJEKT MEGOSZTÁS MODÁL ==================== -->
+    <div id="sharePlanModal" class="lobby-modal-backdrop" style="display: none;">
+        <div class="lobby-modal-card">
+            <div class="lobby-modal-header">
+                <div>
+                    <h2>Terv megosztása ismerősökkel</h2>
+                    <p id="shareModalPlanName">Kiválasztott alaprajz</p>
+                </div>
+                <button id="closeShareModalBtn" class="lobby-modal-close" title="Bezárás">×</button>
+            </div>
+
+            <p id="shareModalFeedback" class="share-modal-feedback" style="display: none;"></p>
+
+            <div class="lobby-action-card">
+                <h3>Ismerőseid meghívása</h3>
+                <p>Egy kattintással megoszthatod a tervet az elfogadott ismerőseiddel, akik ezután a „Közös munkák” fülről csatlakozhatnak.</p>
+                <div id="shareFriendsList" class="lobby-participants-list"></div>
+            </div>
+
+            <div id="shareCurrentMembersBox" class="lobby-action-card" style="display: none;">
+                <h3>Jelenlegi hozzáférések (<span id="shareCurrentCount">0</span>)</h3>
+                <div id="shareCurrentMembersList" class="lobby-participants-list"></div>
+            </div>
+
+            <div class="lobby-footer-actions">
+                <button id="shareModalDoneBtn" class="card-btn primary">Kész</button>
             </div>
         </div>
     </div>
@@ -519,8 +694,10 @@
     <script src="state.js"></script>
     <script src="auth.js"></script> 
     <script src="realtime.js"></script>
+    <script src="social.js"></script>
     <script src="helpers.js"></script>
     <script src="draw.js"></script>
+    <script src="dxf.js"></script>
     <script src="view3d.js"></script>
     <script src="events.js"></script>
 </body>

@@ -177,6 +177,26 @@ const BUILTIN_TEMPLATES = [
 ];
 
 let cachedUserPlans = [];
+const TRASH_RETENTION_DAYS = 30;
+let autoCloudSaveTimerId = null;
+
+function restartAutoCloudSaveTimer() {
+    if (autoCloudSaveTimerId) {
+        clearInterval(autoCloudSaveTimerId);
+        autoCloudSaveTimerId = null;
+    }
+    const mins = parseInt(AppStore.state.settings.autoCloudSaveMinutes, 10) || 0;
+    if (mins <= 0) return;
+
+    autoCloudSaveTimerId = setInterval(() => {
+        if (!auth.currentUser) return;
+        if (!navigator.onLine) return;
+        if (AppStore.state.navigation.activeScreen !== 'editor') return;
+        if (!currentPlanId) return; // Csak már elnevezett / felhőbe mentett terveknél fut csendesen
+        if (AppStore.state.project.isCloudSynced) return;
+        saveFloorplan({ silent: true });
+    }, mins * 60 * 1000);
+}
 
 function switchScreen(screenName) {
     AppStore.setState('navigation', { activeScreen: screenName }, 'ui');
@@ -192,7 +212,9 @@ function switchScreen(screenName) {
         if (window.Viewer3D) Viewer3D.resetSessionCamera();
         if (typeof switchViewMode === 'function') switchViewMode('2d');
         if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
-        AppStore.updateCacheStatusUI('💾 Cache: Aktív', false);
+        if (typeof syncUnitLabelsUI === 'function') syncUnitLabelsUI();
+        AppStore.updateCacheStatusUI('Helyi mentés aktív', false);
+        restartAutoCloudSaveTimer();
     }
     if (window.RealtimeManager) {
         RealtimeManager.renderLobbyUI();
@@ -200,23 +222,30 @@ function switchScreen(screenName) {
 }
 
 // ============================================================================
-// 8. HÉT: BÖNGÉSZŐ CACHE ELLENŐRZÉSE ÉS VISSZAÁLLÍTÁSA
+// 8. / 13. HÉT: BÖNGÉSZŐ CACHE ELLENŐRZÉSE ÉS VISSZAÁLLÍTÁSA
 // ============================================================================
 function checkLocalCacheBanner() {
     const banner = document.getElementById('localCacheRecoveryBanner');
-    const details = document.getElementById('cacheRecoveryDetails');
+    const details = document.getElementById('localCacheRecoveryDetails');
     if (!banner) return;
 
     const cached = AppStore.getLocalCache();
-    if (cached && cached.floorPlans) {
-        const wallCount = cached.floorPlans.reduce((acc, f) => acc + (f.walls ? f.walls.length : 0), 0);
-        if (wallCount > 0 || (cached.floorPlans[0] && cached.floorPlans[0].furnitures.length > 0)) {
-            details.innerText = `Terv: „${cached.currentPlanName || 'Új alaprajz'}” • Mentve: ${cached.savedAtTime || 'nemrég'} (${wallCount} fal)`;
-            banner.style.display = 'flex';
-            return;
+    const uid = auth.currentUser ? auth.currentUser.uid : null;
+    const belongsToUser = !cached || !cached.userId || !uid || cached.userId === uid;
+    const hasFloors = cached && Array.isArray(cached.floorPlans) && cached.floorPlans.some(
+        f => (f && Array.isArray(f.walls) && f.walls.length > 0) || (f && Array.isArray(f.furnitures) && f.furnitures.length > 0)
+    );
+
+    if (cached && belongsToUser && hasFloors && cached.isCloudSynced !== true) {
+        if (details) {
+            const title = cached.currentPlanName || 'Névtelen alaprajz';
+            const when = cached.savedAtTime ? `mentve: ${cached.savedAtTime}` : 'helyi gyorsítótár';
+            details.innerText = `„${title}” (${when}) – adatvesztés nélkül visszaállítható.`;
         }
+        banner.style.display = 'flex';
+    } else {
+        banner.style.display = 'none';
     }
-    banner.style.display = 'none';
 }
 
 const restoreCacheBtn = document.getElementById('restoreCacheBtn');
@@ -227,9 +256,10 @@ if (restoreCacheBtn) {
 
         AppStore.resetEditorSession();
         currentPlanId = cached.currentPlanId || null;
+        currentPlanOwnerUid = cached.currentPlanOwnerUid || (auth.currentUser ? auth.currentUser.uid : null);
         currentPlanName = cached.currentPlanName || "Visszaállított terv";
         floorPlans = cached.floorPlans;
-        currentFloor = cached.currentFloor || 0;
+        currentFloor = Math.max(0, Math.min(floorPlans.length - 1, cached.currentFloor || 0));
         wallHeight = cached.wallHeight || 135;
         bgOpacity = cached.bgOpacity !== undefined ? cached.bgOpacity : 1.0;
 
@@ -242,10 +272,12 @@ if (restoreCacheBtn) {
 
         syncWallHeightUI();
         switchScreen('editor');
-        AppStore.updateCacheStatusUI(`💾 Helyi cache-ből visszaállítva (${cached.savedAtTime})`, false);
+        AppStore.updateCacheStatusUI(`Cache visszaállítva (${cached.savedAtTime || 'helyi'})`, false);
         if (typeof updateFloorIndicator === 'function') updateFloorIndicator();
-        if (typeof draw === 'function') draw();
+        if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
+        else if (typeof draw === 'function') draw();
         if (typeof updateDataBar === 'function') updateDataBar();
+        if (typeof notify3DSceneChanged === 'function') notify3DSceneChanged(true);
     });
 }
 
@@ -291,6 +323,8 @@ const dashNavBtns = document.querySelectorAll('.dash-nav-btn');
 const sectionMeta = {
     'my-plans': { title: 'Saját tervek', subtitle: 'Kezeld a felhőbe mentett építészeti alaprajzaidat.', showSearch: true },
     'templates': { title: 'Sablonok', subtitle: 'Indulj előre felépített, szabványos alaprajzi modellekből.', showSearch: false },
+    'shared-plans': { title: 'Velem megosztott tervek', subtitle: 'Projektek, amelyekbe ismerőseid meghívtak dolgozni.', showSearch: true },
+    'friends': { title: 'Ismerősök és csapat', subtitle: 'Vegyél fel új embereket e-mail cím alapján, hogy egy kattintással meghívhasd őket a terveidbe.', showSearch: false },
     'trash': { title: 'Lomtár', subtitle: 'Átmenetileg törölt tervek visszaállítása vagy végleges megsemmisítése.', showSearch: true },
     'help': { title: 'Súgó és Irányítás', subtitle: 'Billentyűparancsok és tervezési segédlet a 2D/3D szerkesztőhöz.', showSearch: false },
     'settings': { title: 'Beállítások', subtitle: 'Személyre szabhatod a profilodat és a szerkesztő alapértelmezett paramétereit.', showSearch: false }
@@ -319,6 +353,8 @@ dashNavBtns.forEach(btn => {
 
         if (targetTab === 'templates') renderTemplates();
         if (targetTab === 'my-plans' || targetTab === 'trash') renderPlanLists();
+        if (targetTab === 'shared-plans' && window.SocialManager) SocialManager.renderSharedPlans();
+        if (targetTab === 'friends' && window.SocialManager) SocialManager.renderFriendsUI();
         if (targetTab === 'settings') populateSettingsForm();
     });
 });
@@ -328,6 +364,7 @@ if (planSearchInput) {
     planSearchInput.addEventListener('input', (e) => {
         AppStore.setState('navigation', { searchQuery: e.target.value.toLowerCase() }, 'ui');
         renderPlanLists();
+        if (window.SocialManager) SocialManager.renderSharedPlans();
     });
 }
 
@@ -338,8 +375,9 @@ createNewPlanBtn.addEventListener('click', () => {
 
     const thicknessSlider = document.getElementById('thicknessSlider');
     const thicknessDisplay = document.getElementById('thicknessDisplay');
+    const unitFactor = (window.AppStore && typeof AppStore.getUnitFactor === 'function') ? AppStore.getUnitFactor() : CM_PER_PX;
     if (thicknessSlider) thicknessSlider.value = wallThickness;
-    if (thicknessDisplay) thicknessDisplay.innerText = wallThickness * CM_PER_PX;
+    if (thicknessDisplay) thicknessDisplay.innerText = Math.round(wallThickness * unitFactor);
 
     if (typeof updateFloorIndicator === 'function') updateFloorIndicator();
     if (typeof draw === 'function') draw();
@@ -349,6 +387,9 @@ createNewPlanBtn.addEventListener('click', () => {
 dashboardLogoutBtn.addEventListener('click', async () => {
     if (window.RealtimeManager && RealtimeManager.isInLobby()) {
         await RealtimeManager.leaveLobby({ silent: true });
+    }
+    if (window.SocialManager) {
+        await SocialManager.markOfflineBeforeSignOut();
     }
     auth.signOut().then(() => {
         emailInput.value = '';
@@ -379,6 +420,11 @@ auth.onAuthStateChanged((user) => {
         fetchUserPlans(user.uid);
         renderTemplates();
 
+        // 12. HÉT: Ismerősök, online státusz és megosztott projektek figyelésének indítása
+        if (window.SocialManager) {
+            SocialManager.onUserAuthenticated(user);
+        }
+
         // 10. HÉT: Ha meghívó linkkel érkezett (?lobby=...), bejelentkezés után automatikus belépés
         if (window.RealtimeManager) {
             RealtimeManager.init();
@@ -388,13 +434,23 @@ auth.onAuthStateChanged((user) => {
         if (window.RealtimeManager && RealtimeManager.isInLobby()) {
             RealtimeManager.leaveLobby({ silent: true });
         }
+        if (window.SocialManager) {
+            SocialManager.onUserSignedOut();
+        }
         AppStore.setState('auth', { user: null, userName: "User", isAuthenticated: false }, 'ui');
         AppStore.resetEditorSession();
         switchScreen('login');
     }
 });
 
-// TERVEK LEKÉRDEZÉSE ÉS RENDERELÉSE
+// TERVEK LEKÉRDEZÉSE ÉS RENDERELÉSE (+ 30 NAPOS LOMTÁR LEJÁRAT KEZELÉSE)
+function getTrashAgeDays(plan) {
+    const refTs = plan.deletedAt || plan.updatedAt;
+    if (!refTs || typeof refTs.toMillis !== 'function') return 0;
+    const diffMs = Math.max(0, Date.now() - refTs.toMillis());
+    return Math.floor(diffMs / (24 * 60 * 60 * 1000));
+}
+
 function fetchUserPlans(userId) {
     const plansList = document.getElementById('saved-plans-list');
     if (plansList) plansList.innerHTML = '<p class="empty-state-text">Tervek betöltése a felhőből...</p>';
@@ -402,9 +458,22 @@ function fetchUserPlans(userId) {
     db.collection("floorplans").where("userId", "==", userId).get()
         .then((querySnapshot) => {
             cachedUserPlans = [];
+            const expiredTrashIds = [];
             querySnapshot.forEach((doc) => {
-                cachedUserPlans.push({ id: doc.id, ...doc.data() });
+                const plan = { id: doc.id, ...doc.data() };
+                if (plan.isDeleted === true && getTrashAgeDays(plan) >= TRASH_RETENTION_DAYS) {
+                    expiredTrashIds.push(plan.id);
+                    return;
+                }
+                cachedUserPlans.push(plan);
             });
+
+            if (expiredTrashIds.length > 0) {
+                expiredTrashIds.forEach(id => {
+                    db.collection("floorplans").doc(id).delete().catch(() => {});
+                });
+            }
+
             cachedUserPlans.sort((a, b) => {
                 const tA = a.updatedAt ? a.updatedAt.toMillis() : 0;
                 const tB = b.updatedAt ? b.updatedAt.toMillis() : 0;
@@ -462,6 +531,38 @@ function renderPlanLists() {
     }
 }
 
+function renderMiniFloorplanSvg(floors) {
+    const f0 = Array.isArray(floors) && floors[0] ? floors[0] : null;
+    if (!f0 || !Array.isArray(f0.walls) || f0.walls.length === 0 || !Array.isArray(f0.nodes)) {
+        return '<span class="preview-empty-label">Üres alaprajz</span>';
+    }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    f0.nodes.forEach(n => {
+        if (!n) return;
+        if (n.x < minX) minX = n.x;
+        if (n.x > maxX) maxX = n.x;
+        if (n.y < minY) minY = n.y;
+        if (n.y > maxY) maxY = n.y;
+    });
+    if (!Number.isFinite(minX) || maxX - minX < 1 || maxY - minY < 1) {
+        return '<span class="preview-empty-label">Alaprajz</span>';
+    }
+    const pad = 40;
+    const vbX = minX - pad;
+    const vbY = minY - pad;
+    const vbW = (maxX - minX) + pad * 2;
+    const vbH = (maxY - minY) + pad * 2;
+    const lines = f0.walls.map(w => {
+        const n1 = f0.nodes[w.startNode];
+        const n2 = f0.nodes[w.endNode];
+        if (!n1 || !n2) return '';
+        const sw = Math.max(8, Math.min(26, w.thickness || 18));
+        return `<line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}" stroke="#2f4154" stroke-width="${sw}" stroke-linecap="round" />`;
+    }).join('');
+
+    return `<svg class="mini-plan-svg" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" preserveAspectRatio="xMidYMid meet">${lines}</svg>`;
+}
+
 function createPlanCard(plan, isTrashCard) {
     const card = document.createElement('div');
     card.className = 'plan-card';
@@ -470,16 +571,26 @@ function createPlanCard(plan, isTrashCard) {
     const displayName = plan.planName ? plan.planName : `Terv (${dateText})`;
     const floorCount = plan.floorPlans ? plan.floorPlans.length : 1;
     const wallCount = (plan.floorPlans && plan.floorPlans[0] && plan.floorPlans[0].walls) ? plan.floorPlans[0].walls.length : 0;
+    const sharedCount = (!isTrashCard && Array.isArray(plan.sharedWith)) ? plan.sharedWith.length : 0;
+
+    let metaLine = `Módosítva: ${dateText}`;
+    if (isTrashCard) {
+        const ageDays = getTrashAgeDays(plan);
+        const daysLeft = Math.max(1, TRASH_RETENTION_DAYS - ageDays);
+        const whenStr = ageDays === 0 ? 'ma' : `${ageDays} napja`;
+        metaLine = `Törölve: ${whenStr} · Még ${daysLeft} napig visszaállítható`;
+    }
 
     card.innerHTML = `
         <div class="plan-card-preview">
-            <span class="preview-icon">🏠</span>
-            <span class="floor-pill">${floorCount} szint • ${wallCount} fal</span>
+            ${renderMiniFloorplanSvg(plan.floorPlans)}
+            ${sharedCount > 0 ? `<span class="plan-shared-pill">Megosztva (${sharedCount})</span>` : ''}
+            <span class="floor-pill">${floorCount} szint · ${wallCount} fal</span>
         </div>
         <div class="plan-card-body">
             <h3 class="plan-title">${displayName}</h3>
             <input type="text" class="plan-rename-input" value="${displayName}" style="display: none;">
-            <p class="plan-date">Utoljára módosítva: ${dateText}</p>
+            <p class="plan-date">${metaLine}</p>
         </div>
         <div class="plan-card-actions"></div>
     `;
@@ -491,17 +602,30 @@ function createPlanCard(plan, isTrashCard) {
     if (!isTrashCard) {
         const openBtn = document.createElement('button');
         openBtn.className = 'card-btn primary';
-        openBtn.innerText = 'Megnyitás';
+        openBtn.innerText = 'Szerkesztés';
         openBtn.onclick = () => {
-            currentPlanId = plan.id;
-            currentPlanName = displayName;
-            loadSpecificPlan(plan.id, plan);
+            if (sharedCount > 0 && window.SocialManager) {
+                SocialManager.openCollaborativePlan(plan, true);
+            } else {
+                currentPlanId = plan.id;
+                currentPlanOwnerUid = plan.userId || (auth.currentUser ? auth.currentUser.uid : null);
+                currentPlanName = displayName;
+                loadSpecificPlan(plan.id, plan);
+            }
+        };
+
+        const shareBtn = document.createElement('button');
+        shareBtn.className = 'card-btn secondary';
+        shareBtn.innerText = 'Megosztás';
+        shareBtn.title = 'Terv megosztása ismerősökkel';
+        shareBtn.onclick = () => {
+            if (window.SocialManager) SocialManager.openShareModal(plan.id);
         };
 
         const renameBtn = document.createElement('button');
         renameBtn.className = 'card-btn secondary';
-        renameBtn.innerText = '✎';
-        renameBtn.title = 'Átnevezés';
+        renameBtn.innerText = 'Átnevezés';
+        renameBtn.title = 'Terv átnevezése';
         let isEditing = false;
 
         renameBtn.onclick = () => {
@@ -509,7 +633,7 @@ function createPlanCard(plan, isTrashCard) {
                 isEditing = true;
                 titleEl.style.display = 'none';
                 renameInput.style.display = 'block';
-                renameBtn.innerText = '✔';
+                renameBtn.innerText = 'Mentés';
                 renameInput.focus();
             } else {
                 const newName = renameInput.value.trim();
@@ -520,7 +644,7 @@ function createPlanCard(plan, isTrashCard) {
                     isEditing = false;
                     titleEl.style.display = 'block';
                     renameInput.style.display = 'none';
-                    renameBtn.innerText = '✎';
+                    renameBtn.innerText = 'Átnevezés';
                 }
             }
         };
@@ -531,7 +655,7 @@ function createPlanCard(plan, isTrashCard) {
 
         const trashBtn = document.createElement('button');
         trashBtn.className = 'card-btn danger';
-        trashBtn.innerText = '🗑️';
+        trashBtn.innerText = 'Törlés';
         trashBtn.title = 'Lomtárba helyezés';
         trashBtn.onclick = () => {
             db.collection("floorplans").doc(plan.id).update({
@@ -541,12 +665,13 @@ function createPlanCard(plan, isTrashCard) {
         };
 
         actionsDiv.appendChild(openBtn);
+        actionsDiv.appendChild(shareBtn);
         actionsDiv.appendChild(renameBtn);
         actionsDiv.appendChild(trashBtn);
     } else {
         const restoreBtn = document.createElement('button');
         restoreBtn.className = 'card-btn primary';
-        restoreBtn.innerText = '♻️ Visszaállítás';
+        restoreBtn.innerText = 'Visszaállítás';
         restoreBtn.onclick = () => {
             db.collection("floorplans").doc(plan.id).update({
                 isDeleted: false
@@ -593,7 +718,7 @@ function renderTemplates() {
         card.className = 'plan-card template-card';
         card.innerHTML = `
             <div class="plan-card-preview template-preview">
-                <span class="preview-icon">🏛️</span>
+                ${renderMiniFloorplanSvg(tpl.floorPlans)}
                 <span class="floor-pill">${tpl.badge}</span>
             </div>
             <div class="plan-card-body">
@@ -601,7 +726,7 @@ function renderTemplates() {
                 <p class="plan-date">${tpl.description}</p>
             </div>
             <div class="plan-card-actions">
-                <button class="card-btn primary" style="width: 100%;">Sablon megnyitása szerkesztésre</button>
+                <button class="card-btn primary" style="width: 100%;">Használat</button>
             </div>
         `;
 
@@ -641,6 +766,8 @@ function populateSettingsForm() {
     const gridInput = document.getElementById('settingGridSize');
     const gridVal = document.getElementById('settingGridVal');
     const unitSelect = document.getElementById('settingUnitSystem');
+    const autoSaveSelect = document.getElementById('settingAutoCloudSave');
+    const darkModeCheckbox = document.getElementById('settingDarkMode');
 
     if (nameInput) nameInput.value = AppStore.state.auth.userName || "User";
     if (thickInput) thickInput.value = s.defaultWallThickness;
@@ -648,6 +775,8 @@ function populateSettingsForm() {
     if (gridInput) gridInput.value = s.gridSize;
     if (gridVal) gridVal.innerText = s.gridSize;
     if (unitSelect) unitSelect.value = s.unitSystem;
+    if (autoSaveSelect) autoSaveSelect.value = String(s.autoCloudSaveMinutes !== undefined ? s.autoCloudSaveMinutes : 5);
+    if (darkModeCheckbox) darkModeCheckbox.checked = (s.theme === 'dark');
 }
 
 const settingDefaultThickness = document.getElementById('settingDefaultThickness');
@@ -675,6 +804,7 @@ if (saveProfileBtn) {
                 if (sideName) sideName.value = newName;
                 const avatarEl = document.getElementById('userAvatarInitials');
                 if (avatarEl) avatarEl.innerText = newName.charAt(0).toUpperCase();
+                if (window.SocialManager) SocialManager.onProfileNameUpdated(newName);
 
                 const fb = document.getElementById('profileSaveFeedback');
                 if (fb) {
@@ -686,20 +816,38 @@ if (saveProfileBtn) {
     });
 }
 
+const settingDarkMode = document.getElementById('settingDarkMode');
+if (settingDarkMode) {
+    settingDarkMode.addEventListener('change', (e) => {
+        AppStore.saveSettings({ theme: e.target.checked ? 'dark' : 'light' });
+        if (typeof draw === 'function') draw();
+    });
+}
+
 const saveEditorSettingsBtn = document.getElementById('saveEditorSettingsBtn');
 if (saveEditorSettingsBtn) {
     saveEditorSettingsBtn.addEventListener('click', () => {
         const newThickness = parseInt(document.getElementById('settingDefaultThickness').value, 10);
         const newGrid = parseInt(document.getElementById('settingGridSize').value, 10);
         const newUnit = document.getElementById('settingUnitSystem').value;
+        const autoSaveEl = document.getElementById('settingAutoCloudSave');
+        const darkEl = document.getElementById('settingDarkMode');
+        const newAutoSave = autoSaveEl ? parseInt(autoSaveEl.value, 10) : 5;
+        const newTheme = (darkEl && darkEl.checked) ? 'dark' : 'light';
 
         AppStore.saveSettings({
             defaultWallThickness: newThickness,
             gridSize: newGrid,
-            unitSystem: newUnit
+            unitSystem: newUnit,
+            autoCloudSaveMinutes: Number.isFinite(newAutoSave) ? newAutoSave : 5,
+            theme: newTheme
         });
 
         wallThickness = newThickness;
+        restartAutoCloudSaveTimer();
+        if (typeof syncUnitLabelsUI === 'function') syncUnitLabelsUI();
+        if (typeof draw === 'function') draw();
+
         const fb = document.getElementById('settingsSaveFeedback');
         if (fb) {
             fb.style.display = 'block';
@@ -729,46 +877,98 @@ function loadSpecificPlan(planID, planData) {
     loadFloorplan(planID);
 }
 
-function saveFloorplan() {
+function saveFloorplan(options = {}) {
+    const { silent = false } = options;
     const user = auth.currentUser;
     if (!user) return;
 
+    const curFloorPattern = (floorPlans[currentFloor] && floorPlans[currentFloor].floorPattern) || 'smooth';
     floorPlans[currentFloor] = {
-        nodes: nodes, walls: walls, windows: windows, doors: doors, furnitures: furnitures, historyStack: []
-    };
-
-    const dataToSave = {
-        userId: user.uid,
-        floorPlans: floorPlans,
-        currentFloor: currentFloor,
-        wallHeight: wallHeight || 135,
-        bgImageData: bgImage ? bgImage.src : null,
-        bgOpacity: bgOpacity,
-        isDeleted: false,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        nodes: nodes, walls: walls, windows: windows, doors: doors, furnitures: furnitures, floorPattern: curFloorPattern, historyStack: []
     };
 
     const nowTime = new Date().toLocaleTimeString('hu-HU');
+    const isSharedEditor = !!(currentPlanId && currentPlanOwnerUid && currentPlanOwnerUid !== user.uid);
 
     if (currentPlanId === null) {
+        if (silent) return; // Automatikus mentés nem nyit felugró promptot névtelen tervnél
         const promptedName = prompt("Add meg az új alaprajz nevét:", currentPlanName || "Új alaprajz");
         if (promptedName === null) return; // Mégse gomb
-        dataToSave.planName = promptedName.trim() || "Új alaprajz";
-        currentPlanName = dataToSave.planName;
+        const planName = promptedName.trim() || "Új alaprajz";
+        currentPlanName = planName;
+        currentPlanOwnerUid = user.uid;
+
+        const dataToSave = {
+            userId: user.uid,
+            ownerName: (AppStore.state.auth.userName || user.displayName || "Felhasználó").slice(0, 80),
+            planName,
+            floorPlans: floorPlans,
+            currentFloor: currentFloor,
+            wallHeight: wallHeight || 135,
+            bgImageData: bgImage ? bgImage.src : null,
+            bgOpacity: bgOpacity,
+            isDeleted: false,
+            sharedWith: [],
+            sharedWithInfo: {},
+            activeLobbyId: (window.RealtimeManager && RealtimeManager.isInLobby()) ? RealtimeManager.getState().lobbyId : null,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
 
         db.collection("floorplans").add(dataToSave)
             .then((docRef) => {
                 currentPlanId = docRef.id;
                 AppStore.saveToLocalCache();
-                AppStore.updateCacheStatusUI(`☁️ Felhőbe mentve (${nowTime})`, true);
+                AppStore.markCloudSynced();
+                AppStore.updateCacheStatusUI(`Felhőbe mentve (${nowTime})`, true);
                 alert("Az új terv sikeresen elmentve a felhőbe!");
+            })
+            .catch((err) => {
+                console.error("Mentési hiba:", err);
+                alert("Nem sikerült menteni a tervet a felhőbe.");
+            });
+    } else if (isSharedEditor) {
+        // 12. HÉT: Megosztott terv mentése meghívott munkatársként (csak a tartalmi mezők módosíthatók)
+        const collabPayload = {
+            floorPlans: floorPlans,
+            currentFloor: currentFloor,
+            wallHeight: wallHeight || 135,
+            bgImageData: bgImage ? bgImage.src : null,
+            bgOpacity: bgOpacity,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
+        db.collection("floorplans").doc(currentPlanId).update(collabPayload)
+            .then(() => {
+                AppStore.saveToLocalCache();
+                AppStore.markCloudSynced();
+                AppStore.updateCacheStatusUI(silent ? `Auto-mentve (${nowTime})` : `Közös terv mentve (${nowTime})`, true);
+                if (!silent) alert("A közös terv sikeresen frissítve a felhőben!");
+            })
+            .catch((err) => {
+                console.error("Közös terv mentési hiba:", err);
+                if (!silent) alert("Nem sikerült menteni a közös tervet.");
             });
     } else {
+        const dataToSave = {
+            userId: user.uid,
+            ownerName: (AppStore.state.auth.userName || user.displayName || "Felhasználó").slice(0, 80),
+            floorPlans: floorPlans,
+            currentFloor: currentFloor,
+            wallHeight: wallHeight || 135,
+            bgImageData: bgImage ? bgImage.src : null,
+            bgOpacity: bgOpacity,
+            isDeleted: false,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        };
         db.collection("floorplans").doc(currentPlanId).set(dataToSave, { merge: true })
             .then(() => {
                 AppStore.saveToLocalCache();
-                AppStore.updateCacheStatusUI(`☁️ Felhőbe mentve (${nowTime})`, true);
-                alert("A terv sikeresen frissítve a felhőben!");
+                AppStore.markCloudSynced();
+                AppStore.updateCacheStatusUI(silent ? `Auto-mentve (${nowTime})` : `Felhőbe mentve (${nowTime})`, true);
+                if (!silent) alert("A terv sikeresen frissítve a felhőben!");
+            })
+            .catch((err) => {
+                console.error("Mentési hiba:", err);
+                if (!silent) alert("Nem sikerült frissíteni a tervet a felhőben.");
             });
     }
 }
@@ -778,6 +978,7 @@ function loadFloorplan(planID) {
         .then((doc) => {
             if (doc.exists) {
                 const data = doc.data();
+                currentPlanOwnerUid = data.userId || null;
                 currentPlanName = data.planName || "Mentett terv";
                 wallHeight = data.wallHeight || 135;
                 syncWallHeightUI();
@@ -822,7 +1023,8 @@ function loadFloorplan(planID) {
                     img.src = data.bgImageData;
                 }
 
-                AppStore.updateCacheStatusUI('☁️ Felhőből betöltve', true);
+                AppStore.state.project.isCloudSynced = true;
+                AppStore.updateCacheStatusUI('Felhőből betöltve', true);
                 if (window.Viewer3D) Viewer3D.needsInitialFocus = true;
 
                 setTimeout(() => {
@@ -853,7 +1055,14 @@ registerBtn.addEventListener('click', () => {
     auth.createUserWithEmailAndPassword(emailInput.value.trim(), passwordInput.value)
         .then((cred) => {
             if (customName && cred.user) {
-                return cred.user.updateProfile({ displayName: customName });
+                return cred.user.updateProfile({ displayName: customName }).then(() => {
+                    userName = customName;
+                    const sideName = document.getElementById('userNameInput');
+                    if (sideName) sideName.value = customName;
+                    const avatarEl = document.getElementById('userAvatarInitials');
+                    if (avatarEl) avatarEl.innerText = customName.charAt(0).toUpperCase();
+                    if (window.SocialManager) SocialManager.onProfileNameUpdated(customName);
+                });
             }
         })
         .catch(error => {
@@ -865,6 +1074,9 @@ registerBtn.addEventListener('click', () => {
 logoutBtn.addEventListener('click', async () => {
     if (window.RealtimeManager && RealtimeManager.isInLobby()) {
         await RealtimeManager.leaveLobby({ silent: true });
+    }
+    if (window.SocialManager) {
+        await SocialManager.markOfflineBeforeSignOut();
     }
     auth.signOut().then(() => {
         emailInput.value = '';
