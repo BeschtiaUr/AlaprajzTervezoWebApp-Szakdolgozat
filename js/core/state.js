@@ -1,6 +1,4 @@
-// ============================================================================
-// KÖZPONTI ÁLLAPOTTÉR (APPSTORE) + BÖNGÉSZŐ CACHE + 3D PARAMÉTEREK (8. HÉT)
-// ============================================================================
+// Központi állapottér (AppStore), helyi mentés és katalógusok
 
 const canvas = document.getElementById('floorplan');
 const ctx = canvas ? canvas.getContext('2d') : null;
@@ -29,7 +27,7 @@ const FLOOR_PATTERNS = {
 
 // Öt fő bútorkategória (Nappali, Konyha, Háló, Egyéb, Kültér) és alapértelmezett méreteik (pixelben, 1 px = 2 cm)
 const FURNITURE_CATALOG = {
-    // 1. NAPPALI
+    // Nappali
     sofa:            { category: 'living',  label: 'Kanapé',             w: 100, h: 50 },
     tv_unit:         { category: 'living',  label: 'TV szekrény',        w: 80,  h: 24 },
     coffee_table:    { category: 'living',  label: 'Dohányzóasztal',     w: 50,  h: 30 },
@@ -37,7 +35,7 @@ const FURNITURE_CATALOG = {
     bookshelf:       { category: 'living',  label: 'Könyvespolc',        w: 70,  h: 20 },
     rug:             { category: 'living',  label: 'Szőnyeg',            w: 120, h: 80, isFloorItem: true },
 
-    // 2. KONYHA
+    // Konyha
     table:           { category: 'kitchen', label: 'Étkezőasztal',       w: 45,  h: 80 },
     kitchen_counter: { category: 'kitchen', label: 'Konyhapult',         w: 100, h: 30 },
     kitchen_sink:    { category: 'kitchen', label: 'Mosogató + csap',    w: 32,  h: 24, countertopMount: true },
@@ -45,12 +43,12 @@ const FURNITURE_CATALOG = {
     stove:           { category: 'kitchen', label: 'Tűzhely',            w: 30,  h: 30 },
     fridge:          { category: 'kitchen', label: 'Hűtőszekrény',       w: 35,  h: 35 },
 
-    // 3. HÁLÓSZOBA
+    // Hálószoba
     bed:             { category: 'bedroom', label: 'Franciaágy',         w: 80,  h: 100 },
     wardrobe:        { category: 'bedroom', label: 'Gardróbszekrény',    w: 90,  h: 30 },
     nightstand:      { category: 'bedroom', label: 'Éjjeliszekrény',     w: 24,  h: 22 },
 
-    // 4. EGYÉB
+    // EGYÉB
     floor_zone:      { category: 'other',   label: 'Belső padló zóna',   w: 160, h: 140, isGroundZone: true, zoneScope: 'indoor',  defaultPattern: 'parquet' },
     stairs:          { category: 'other',   label: 'Lépcső',             w: 50,  h: 130 },
     bathtub:         { category: 'other',   label: 'Fürdőkád',           w: 85,  h: 38 },
@@ -58,7 +56,7 @@ const FURNITURE_CATALOG = {
     desk:            { category: 'other',   label: 'Íróasztal',          w: 70,  h: 35 },
     plant:           { category: 'other',   label: 'Szobanövény',        w: 25,  h: 25 },
 
-    // 5. KÜLTÉR (talajok + kerti elemek)
+    // KÜLTÉR (talajok + kerti elemek)
     zone_grass:      { category: 'outdoor', label: 'Fű (gyep)',          w: 180, h: 140, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'grass' },
     zone_soil:       { category: 'outdoor', label: 'Föld / ágyás',       w: 120, h: 90,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'soil' },
     zone_gravel:     { category: 'outdoor', label: 'Kavicsos út',        w: 160, h: 80,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'gravel' },
@@ -134,7 +132,8 @@ const AppStore = {
             selectedFurnitureType: null,
             currentFurnitureAngle: 0,
             isNinetyDegreeMode: false,
-            isShowingPlans: true
+            isShowingPlans: true,
+            showLowerFloorGhost: false
         },
 
         viewport: {
@@ -170,7 +169,7 @@ const AppStore = {
             draggedWindowIndex: null
         },
 
-        // 10–12. HÉT: Valós idejű szerverkapcsolat, lobbi, adatszinkronizáció, konfliktuskezelés és élő jelenlét
+        // Valós idejű szerverkapcsolat, lobbi, adatszinkronizáció, konfliktuskezelés és élő jelenlét
         collaboration: {
             connectionStatus: "disconnected", // 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'
             lobbyId: null,
@@ -193,7 +192,7 @@ const AppStore = {
             lastSyncMessage: ""
         },
 
-        // 12. HÉT: Ismerősök és megosztott projektek (Dashboard)
+        // Ismerősök és megosztott projektek (Dashboard)
         social: {
             friends: [],          // elfogadott ismerősök listája
             incomingRequests: [], // bejövő ismerősnek jelölések
@@ -294,9 +293,7 @@ const AppStore = {
         });
     },
 
-    // ========================================================================
-    // 8. HÉT: BÖNGÉSZŐ CACHE (AUTOMATIKUS HELYI MENTÉS ÉS VISSZAÁLLÍTÁS)
-    // ========================================================================
+    // Böngésző cache (automatikus helyi mentés és visszaállítás)
     saveToLocalCache() {
         try {
             // Csak akkor mentünk, ha a szerkesztő aktív
@@ -425,7 +422,7 @@ const AppStore = {
     }
 };
 
-// PROXY RÉTEG A GLOBÁLIS VÁLTOZÓKHOZ
+// Globális változók összekötése az AppStore mezőivel
 const stateMappings = {
     userName: ['auth', 'userName'],
     currentPlanId: ['project', 'currentPlanId'],
@@ -454,6 +451,7 @@ const stateMappings = {
     currentFurnitureAngle: ['editor', 'currentFurnitureAngle'],
     isNinetyDegreeMode: ['editor', 'isNinetyDegreeMode'],
     isShowingPlans: ['editor', 'isShowingPlans'],
+    showLowerFloorGhost: ['editor', 'showLowerFloorGhost'],
     zoomFactor: ['viewport', 'zoomFactor'],
     cameraOffset: ['viewport', 'cameraOffset'],
     isPanning: ['viewport', 'isPanning'],

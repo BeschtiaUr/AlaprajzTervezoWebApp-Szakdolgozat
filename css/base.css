@@ -1,0 +1,79 @@
+/* Alap stílusok, színpaletta és tipográfia */
+
+:root {
+    --bg-app: #f3f5f8;
+    --bg-workspace: #dce3ea;
+    --surface-white: #ffffff;
+    --surface-subtle: #f8fafc;
+
+    --slate-950: #18222c;
+    --slate-900: #1f2b38;
+    --slate-800: #273545;
+    --slate-700: #314254;
+    --slate-600: #3e5268;
+
+    --border-dark: rgba(255, 255, 255, 0.09);
+    --border-dark-strong: rgba(255, 255, 255, 0.16);
+    --border-light: #dce3ec;
+
+    --accent: #3d9b8e;
+    --accent-hover: #328378;
+    --accent-soft: rgba(61, 155, 142, 0.16);
+
+    --danger: #c94a4a;
+    --danger-hover: #ae3939;
+    --warn: #d48a29;
+
+    --text-light: #edf2f7;
+    --text-muted-dark: #93a7bd;
+    --text-dark: #1e293b;
+    --text-muted: #64748b;
+
+    --radius-sm: 5px;
+    --radius-md: 8px;
+    --radius-lg: 10px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    background-color: var(--bg-app);
+    color: var(--text-dark);
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+}
+
+button, input, select {
+    font-family: inherit;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin: 2px 0 4px 0;
+}
+
+/* Finom görgetősávok */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.55);
+}

@@ -4,8 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Alaprajz Tervező Webalkalmazás</title>
-    <link rel="stylesheet" href="style.css">
-    
+    <!-- Moduláris stíluslapok -->
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/auth.css">
+    <link rel="stylesheet" href="css/dashboard.css">
+    <link rel="stylesheet" href="css/settings.css">
+    <link rel="stylesheet" href="css/editor-sidebar.css">
+    <link rel="stylesheet" href="css/editor-workspace.css">
+    <link rel="stylesheet" href="css/editor-panels.css">
+    <link rel="stylesheet" href="css/collab.css">
+    <link rel="stylesheet" href="css/social.css">
+    <link rel="stylesheet" href="css/theme.css">
+
     <!-- Firebase & jsPDF -->
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
@@ -18,7 +28,6 @@
 </head>
 <body>
 
-    <!-- ==================== 1. BEJELENTKEZŐ KÉPERNYŐ ==================== -->
     <div id="login-screen" class="login-wrapper">
         <div class="auth-card">
             <div class="auth-brand">
@@ -57,9 +66,9 @@
         </div>
     </div>
 
-    <!-- ==================== 2. KIBŐVÍTETT FŐMENÜ (DASHBOARD) ==================== -->
+    <!-- Főmenü (dashboard) -->
     <div id="dashboard-screen" class="dashboard-wrapper" style="display: none;">
-        
+
         <aside class="dashboard-sidebar">
             <div class="sidebar-brand">
                 <div class="wordmark sidebar-wordmark"><span>ALAPRAJZ</span>TERVEZŐ</div>
@@ -121,7 +130,7 @@
                 </div>
             </header>
 
-            <!-- 8. / 13. HÉT: BÖNGÉSZŐ CACHE VISSZAÁLLÍTÓ BANNER -->
+            <!-- Helyi cache visszaállító értesítés -->
             <div id="localCacheRecoveryBanner" class="cache-recovery-banner" style="display: none;">
                 <div class="cache-recovery-text">
                     <strong>Nem mentett helyi munkamenet található</strong>
@@ -278,20 +287,20 @@
         </main>
     </div>
 
-    <!-- ==================== 3. 2D / 3D SZERKESZTŐ FELÜLET ==================== -->
+    <!-- 2D / 3D szerkesztő felület -->
     <div class="main-wrapper" id="main-app" style="display: none;">
-        
-        <!-- BAL OLDALI ESZKÖZTÁR -->
+
+        <!-- Bal oldali eszköztár -->
         <div class="toolbar left-toolbar">
-            
-            <!-- 2D RAJZESZKÖZÖK CSOPORTJA (3D nézetben automatikusan elrejtődik) -->
+
+            <!-- 2D rajzeszközök csoportja -->
             <div id="left2DToolsGroup" class="sidebar-group">
                 <h2>Építészeti elemek</h2>
                 <button id="selectBtn" class="tool-btn">Kijelölés / Szerkesztés</button>
                 <button id="wallsBtn" class="tool-btn active">Fal rajzolása</button>
                 <button id="windowsBtn" class="tool-btn">Ablak beillesztése</button>
                 <button id="doorsBtn" class="tool-btn">Ajtó beillesztése</button>
-                
+
                 <button id="ninetyDegreeBtn" class="ninety-degree-btn">90° mágnes: Ki</button>
 
                 <div class="sidebar-section-divider"></div>
@@ -309,7 +318,7 @@
                 <div class="sidebar-section-divider"></div>
             </div>
 
-            <!-- 3D NÉZETI SEGÉDLET (Kizárólag 3D nézetben látszik a bal sávon) -->
+            <!-- 3D nézeti segédlet -->
             <div id="left3DInfoGroup" class="sidebar-group" style="display: none;">
                 <h2>3D irányítás</h2>
                 <div class="databar info-databar" id="left3DInfoContent">
@@ -320,7 +329,7 @@
                 <div class="sidebar-section-divider"></div>
             </div>
 
-            <!-- 10. HÉT: 3D KAMERA MÓD VÁLASZTÓ (3D ÉS OSZTOTT NÉZETBEN LÁTSZIK) -->
+            <!-- 3D kamera mód választó -->
             <div id="left3DCameraModeGroup" class="sidebar-group" style="display: none;">
                 <h2>3D kamera mód</h2>
                 <div class="camera-mode-toggle">
@@ -338,6 +347,7 @@
             <div class="floor-indicator" id="floorIndicator">
                 <p>Aktuális szint <span><span id="currentFloorDisplay">1</span>. emelet</span></p>
             </div>
+            <button id="toggleLowerFloorGhostBtn" class="isDrawing-btn" style="margin-top: 6px; width: 100%;" title="Felsőbb szinten halványan megjeleníti az alatta lévő szint falait és lépcsőit, és tapad a sarkokhoz">Alsó szint halványan: Ki</button>
             <div class="floor-pattern-box">
                 <label for="floorPatternSelect">Szint alap padlómintája</label>
                 <select id="floorPatternSelect" class="prop-select">
@@ -357,8 +367,8 @@
                 <button id="logoutBtn" class="sidebar-action-btn muted">Kijelentkezés</button>
             </div>
         </div>
-        
-        <!-- KÖZPONTI MUNKATERÜLET: FELSŐ NÉZETVÁLTÓ SÁV + 2D VÁSZON ÉS 3D WEBGL NÉZET -->
+
+        <!-- Központi munkaterület: felső nézetváltó sáv + 2D vászon és 3D webgl nézet -->
         <div class="workspace-center">
             <div class="workspace-topbar">
                 <div class="topbar-left">
@@ -408,10 +418,10 @@
             </div>
         </div>
 
-        <!-- JOBB OLDALI DINAMIKUS SÁV -->
+        <!-- Jobb oldali dinamikus sáv -->
         <div class="right-sidebar">
-            
-            <!-- 3D FALBEÁLLÍTÁSOK PANEL (CSAK 3D NÉZETBEN LÁTSZIK!) -->
+
+            <!-- 3D falbeállítások panel -->
             <div class="toolbar" id="wall3DSettingsWidget" style="display: none;">
                 <h2>3D falbeállítások</h2>
                 <div class="slider-header-row">
@@ -425,7 +435,7 @@
                 </label>
             </div>
 
-            <!-- 1. BÚTORKATALÓGUS (CSAK 2D NÉZETBEN LÁTSZIK!) -->
+            <!-- Bútorkatalógus -->
             <div class="toolbar right-widget" id="rightFurnitureCatalogWidget">
                 <h2>Bútorkatalógus</h2>
                 <div class="category-tabs">
@@ -438,7 +448,7 @@
                 <div id="furnitureCategoryItems" class="furniture-items-list"></div>
             </div>
 
-            <!-- 2. ALAPÉRTELMEZETT ESZKÖZ CSÚSZKÁK (CSAK 2D NÉZETBEN LÁTSZIK!) -->
+            <!-- Alapértelmezett eszköz csúszkák -->
             <div class="toolbar" id="wallSettingsWidget" style="display:flex;">
                 <h2>Új fal vastagsága</h2>
                 <p class="slider-label">Alap falvastagság: <strong id="thicknessDisplay">40</strong> <span class="unit-label">cm</span></p>
@@ -450,11 +460,11 @@
                 <p class="slider-label">Alap méretszorzó: <strong id="sizeDisplay">100</strong> %</p>
                 <input type="range" id="sizeSlider" min="50" max="200" value="100">
             </div>
-            
-            <!-- 3. TULAJDONSÁGOK ÉS MENTÉS PANEL -->
+
+            <!-- Tulajdonságok és mentés panel -->
             <div class="toolbar properties-widget">
                 <h2 id="propertiesWidgetTitle">Tulajdonságok</h2>
-                
+
                 <div id="emptySelectionBox" class="databar">
                     <p>Kurzor alatt <span id="infoType">-</span></p>
                     <p>Méret <span id="infoSize">-</span></p>
@@ -573,7 +583,7 @@
 
                     <button id="deleteSelectedElementBtn" class="prop-delete-btn">Kijelölt elem törlése</button>
                 </div>
-                
+
                 <div class="export-actions-group">
                     <button id="saveToCloudBtn" class="tool-btn export-primary-btn">Mentés felhőbe</button>
                     <div class="export-row">
@@ -586,7 +596,7 @@
         </div> 
     </div>
 
-    <!-- ==================== 4. 10. HÉT: KÖZÖS SZERKESZTŐI LOBBI MODÁL ==================== -->
+    <!-- Közös szerkesztői lobbi modál -->
     <div id="lobbyModal" class="lobby-modal-backdrop" style="display: none;">
         <div class="lobby-modal-card">
             <div class="lobby-modal-header">
@@ -603,7 +613,6 @@
 
             <p id="lobbyErrorMsg" class="auth-error" style="display: none;"></p>
 
-            <!-- NINCS AKTÍV LOBBI: LÉTREHOZÁS VAGY CSATLAKOZÁS -->
             <div id="lobbySetupSection" class="lobby-section-stack">
                 <div id="lobbyCreateCard" class="lobby-action-card">
                     <h3>Új közös lobbi létrehozása</h3>
@@ -621,7 +630,6 @@
                 </div>
             </div>
 
-            <!-- AKTÍV LOBBI NÉZET -->
             <div id="lobbyActiveSection" class="lobby-section-stack" style="display: none;">
                 <div class="lobby-info-banner">
                     <div>
@@ -659,7 +667,7 @@
         </div>
     </div>
 
-    <!-- ==================== 5. 12. HÉT: PROJEKT MEGOSZTÁS MODÁL ==================== -->
+    <!-- Projekt megosztás modál -->
     <div id="sharePlanModal" class="lobby-modal-backdrop" style="display: none;">
         <div class="lobby-modal-card">
             <div class="lobby-modal-header">
@@ -691,14 +699,67 @@
 
     <div id="lobbyToast" class="lobby-toast"></div>
 
-    <script src="state.js"></script>
-    <script src="auth.js"></script> 
-    <script src="realtime.js"></script>
-    <script src="social.js"></script>
-    <script src="helpers.js"></script>
-    <script src="draw.js"></script>
-    <script src="dxf.js"></script>
-    <script src="view3d.js"></script>
-    <script src="events.js"></script>
+    <!-- Alap állapot és geometria -->
+    <script src="js/core/state.js"></script>
+    <script src="js/core/helpers.js"></script>
+    <script src="js/core/room-enclosure.js"></script>
+    <script src="js/core/stair-geometry.js"></script>
+
+    <!-- Hitelesítés és főmenü -->
+    <script src="js/auth/firebase-auth.js"></script>
+    <script src="js/auth/dashboard-plans.js"></script>
+    <script src="js/auth/dashboard-storage.js"></script>
+
+    <!-- Valós idejű közös szerkesztés -->
+    <script src="js/collab/realtime-core.js"></script>
+    <script src="js/collab/realtime-normalize.js"></script>
+    <script src="js/collab/realtime-locks.js"></script>
+    <script src="js/collab/realtime-ops.js"></script>
+    <script src="js/collab/realtime-commit.js"></script>
+    <script src="js/collab/realtime-cursors.js"></script>
+    <script src="js/collab/realtime-session.js"></script>
+    <script src="js/collab/realtime-subscriptions.js"></script>
+    <script src="js/collab/realtime-ui.js"></script>
+
+    <!-- Ismerősök és megosztás -->
+    <script src="js/social/social-core.js"></script>
+    <script src="js/social/social-modal.js"></script>
+    <script src="js/social/social-ui.js"></script>
+
+    <!-- 2D rajzolás -->
+    <script src="js/canvas2d/draw-architecture.js"></script>
+    <script src="js/canvas2d/draw-outdoor.js"></script>
+    <script src="js/canvas2d/draw-furniture.js"></script>
+    <script src="js/canvas2d/draw-ground-patterns.js"></script>
+    <script src="js/canvas2d/draw-overlays.js"></script>
+    <script src="js/canvas2d/draw-main.js"></script>
+
+    <!-- DXF export -->
+    <script src="js/export/dxf-primitives.js"></script>
+    <script src="js/export/dxf-furniture.js"></script>
+    <script src="js/export/dxf-architecture.js"></script>
+
+    <!-- 3D nézet -->
+    <script src="js/view3d/viewer-core.js"></script>
+    <script src="js/view3d/viewer-textures.js"></script>
+    <script src="js/view3d/walk-collision.js"></script>
+    <script src="js/view3d/walk-controls.js"></script>
+    <script src="js/view3d/viewer-architecture.js"></script>
+    <script src="js/view3d/furniture-stairs.js"></script>
+    <script src="js/view3d/furniture-living-kitchen.js"></script>
+    <script src="js/view3d/viewer-furniture-outdoor.js"></script>
+    <script src="js/view3d/furniture-indoor.js"></script>
+    <script src="js/view3d/viewer-scene.js"></script>
+
+    <!-- Szerkesztő eseménykezelés -->
+    <script src="js/editor/editor-view.js"></script>
+    <script src="js/editor/selection-manager.js"></script>
+    <script src="js/editor/wall-door-properties.js"></script>
+    <script src="js/editor/furniture-properties.js"></script>
+    <script src="js/editor/stair-editor.js"></script>
+    <script src="js/editor/canvas-mouse-down.js"></script>
+    <script src="js/editor/canvas-mouse-move.js"></script>
+    <script src="js/editor/canvas-mouse-up.js"></script>
+    <script src="js/editor/editor-controls.js"></script>
 </body>
 </html>

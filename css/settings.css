@@ -1,0 +1,93 @@
+/* Sablonok, súgó és beállítások nézet */
+
+.help-grid,
+.settings-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+    gap: 20px;
+}
+
+.help-card,
+.settings-card {
+    background-color: var(--surface-white);
+    padding: 22px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-light);
+}
+
+.help-card h3,
+.settings-card h3 {
+    margin: 0 0 14px 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-dark);
+    border-bottom: 1px solid var(--border-light);
+    padding-bottom: 10px;
+}
+
+.settings-card .form-group label {
+    color: var(--text-muted);
+    text-transform: none;
+    font-size: 13px;
+    letter-spacing: 0;
+}
+
+.settings-card .form-group {
+    margin-bottom: 14px;
+}
+
+.shortcut-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.shortcut-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    border-bottom: 1px solid #f1f5f9;
+    padding-bottom: 7px;
+    color: var(--text-dark);
+}
+
+.shortcut-list li span {
+    text-align: right;
+    color: var(--text-muted);
+}
+
+kbd {
+    background-color: #edf2f7;
+    color: var(--text-dark);
+    border: 1px solid #cbd5e1;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.workflow-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    font-size: 13.5px;
+}
+
+.step-item p {
+    margin: 4px 0 0 0;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+.feedback-msg {
+    color: #217a58;
+    font-weight: 600;
+    font-size: 12.5px;
+    margin-top: 8px;
+}
