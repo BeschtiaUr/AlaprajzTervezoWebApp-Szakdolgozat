@@ -199,6 +199,16 @@ if (isDrawingBtn) {
     });
 }
 
+const toggleDimensionsBtn = document.getElementById('toggleDimensionsBtn');
+if (toggleDimensionsBtn) {
+    toggleDimensionsBtn.addEventListener('click', () => {
+        showDimensions = !showDimensions;
+        toggleDimensionsBtn.classList.toggle('active', showDimensions);
+        toggleDimensionsBtn.innerText = showDimensions ? "Méretezés: Be" : "Méretezés: Ki";
+        draw();
+    });
+}
+
 function updateFloorIndicator() {
     const floorIndicator = document.getElementById('currentFloorDisplay');
     if (floorIndicator) floorIndicator.innerText = currentFloor + 1;

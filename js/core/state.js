@@ -133,7 +133,8 @@ const AppStore = {
             currentFurnitureAngle: 0,
             isNinetyDegreeMode: false,
             isShowingPlans: true,
-            showLowerFloorGhost: false
+            showLowerFloorGhost: false,
+            showDimensions: false
         },
 
         viewport: {
@@ -452,6 +453,7 @@ const stateMappings = {
     isNinetyDegreeMode: ['editor', 'isNinetyDegreeMode'],
     isShowingPlans: ['editor', 'isShowingPlans'],
     showLowerFloorGhost: ['editor', 'showLowerFloorGhost'],
+    showDimensions: ['editor', 'showDimensions'],
     zoomFactor: ['viewport', 'zoomFactor'],
     cameraOffset: ['viewport', 'cameraOffset'],
     isPanning: ['viewport', 'isPanning'],

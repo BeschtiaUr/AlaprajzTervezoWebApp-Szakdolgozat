@@ -410,6 +410,11 @@ function draw() {
         // Tapadási segédvonalak és aktuális falhossz kijelzése
         drawSnapGuidesAndMeasurements(canEditLocally);
 
+        // Építészeti méretvonalak, nyílászáró-méretek és helyiség-alapterületek
+        if (typeof drawArchitecturalDimensions === 'function') {
+            drawArchitecturalDimensions(isDark);
+        }
+
         // Kijelölt falak A / B oldaljelző címkéi
         if (pendingSideBadges.length > 0) {
             const invZ = 1 / Math.max(0.25, zoomFactor);
