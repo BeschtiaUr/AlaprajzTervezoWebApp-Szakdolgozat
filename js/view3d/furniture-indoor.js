@@ -50,14 +50,16 @@ Object.assign(Viewer3D, {
                 this.addBoxBottom(group, w, frameH, d, M.woodMedium, 0, legH, 0);
                 this.addBoxBottom(group, w + 2, headH, headD, M.woodDark, 0, 0, -hd + headD / 2);
 
-                // Fehér matrac
+                // Matrac és takaró (a takaró elöl és oldalt is túlnyúlik, hogy ne legyen Z-fighting)
                 const mattY = legH + frameH;
-                this.addBoxBottom(group, w - 4, mattH, d - headD - 3, M.bedSheet, 0, mattY, headD / 2);
+                const mattD = d - headD - 3;
+                this.addBoxBottom(group, w - 4, mattH, mattD, M.bedSheet, 0, mattY, headD / 2);
 
-                // Sárga takaró a matrac alsó ~68%-án (+Z rész, 2D-hez illesztve)
-                const duvetD = (d - headD - 3) * 0.68;
-                const duvetZ = hd - 1.5 - duvetD / 2;
-                this.addBoxBottom(group, w - 2.2, mattH * 0.65, duvetD, M.bedDuvet, 0, mattY + mattH * 0.45, duvetZ);
+                const duvetOverhang = 1.0;
+                const duvetD = mattD * 0.68 + duvetOverhang;
+                const duvetFrontZ = (headD / 2 + mattD / 2) + duvetOverhang;
+                const duvetZ = duvetFrontZ - duvetD / 2;
+                this.addBoxBottom(group, w - 2.2, mattH * 0.65, duvetD, M.bedDuvet, 0, mattY + mattH * 0.46, duvetZ);
 
                 // Két fehér párna a fejtámlánál (-Z)
                 const pillowW = w * 0.38;

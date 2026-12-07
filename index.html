@@ -23,7 +23,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
-    <!-- Three.js 3D Motor és OrbitControls -->
+    <!-- Three.js és OrbitControls -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 </head>
@@ -200,7 +200,9 @@
                             <li><kbd>Bal / jobb klikk + húzás (3D)</kbd> <span>Külső nézet: modell forgatása és kamera eltolása</span></li>
                             <li><kbd>W A S D</kbd> / <kbd>Nyilak</kbd> <span>Belső séta: közlekedés szinteken és lépcsőkön (+ Shift: futás)</span></li>
                             <li><kbd>R</kbd> <span>Bútor 45°-os forgatása / ajtó nyitásirány váltása</span></li>
-                            <li><kbd>Ctrl</kbd> + <kbd>Z</kbd> <span>Utolsó művelet visszavonása (20 lépésig)</span></li>
+                            <li><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Y</kbd> <span>Művelet visszavonása és ismétlése (20 lépésig)</span></li>
+                            <li><kbd>Ctrl</kbd> + <kbd>D</kbd> / <kbd>S</kbd> <span>Kijelölt bútor duplikálása / gyors mentés felhőbe</span></li>
+                            <li><kbd>Home</kbd> / <kbd>Ctrl</kbd> + <kbd>0</kbd> <span>Nézet középre igazítása (100% nagyítás)</span></li>
                             <li><kbd>Delete</kbd> / <kbd>Esc</kbd> <span>Elem törlése / rajzolás vagy Padló nézet megszakítása</span></li>
                         </ul>
                     </div>
@@ -411,7 +413,7 @@
                 </div>
             </div>
 
-            <!-- Vászon Konténer (2D Canvas + Átméretezhető Elválasztó + 3D Three.js konténer) -->
+            <!-- 2D és 3D vászon konténer -->
             <div class="canvas-container mode-2d" id="canvasContainer">
                 <div id="pane-2d" class="viewport-pane pane-2d">
                     <div class="viewport-badge badge-2d">2D szerkesztő</div>
@@ -470,6 +472,7 @@
                     <button class="cat-tab active" data-cat="living">Nappali</button>
                     <button class="cat-tab" data-cat="kitchen">Konyha</button>
                     <button class="cat-tab" data-cat="bedroom">Háló</button>
+                    <button class="cat-tab" data-cat="bathroom">Fürdő</button>
                     <button class="cat-tab" data-cat="other">Egyéb</button>
                     <button class="cat-tab" data-cat="outdoor">Kültér</button>
                 </div>

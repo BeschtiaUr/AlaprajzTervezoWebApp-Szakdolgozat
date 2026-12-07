@@ -28,53 +28,56 @@ const FLOOR_PATTERNS = {
 // Bútorkatalógus és alapméretek pixelben (1 px = 2 cm)
 const FURNITURE_CATALOG = {
     // Nappali
-    sofa:            { category: 'living',  label: 'Kanapé',             w: 100, h: 50 },
-    tv_unit:         { category: 'living',  label: 'TV szekrény',        w: 80,  h: 24 },
-    coffee_table:    { category: 'living',  label: 'Dohányzóasztal',     w: 50,  h: 30 },
-    armchair:        { category: 'living',  label: 'Fotel',              w: 42,  h: 42 },
-    bookshelf:       { category: 'living',  label: 'Könyvespolc',        w: 70,  h: 20 },
-    rug:             { category: 'living',  label: 'Szőnyeg',            w: 120, h: 80, isFloorItem: true },
+    sofa:            { category: 'living',   group: 'Ülőbútorok',          label: 'Kanapé',             w: 100, h: 50 },
+    armchair:        { category: 'living',   group: 'Ülőbútorok',          label: 'Fotel',              w: 42,  h: 42 },
+    coffee_table:    { category: 'living',   group: 'Asztal és tárolás',   label: 'Dohányzóasztal',     w: 50,  h: 30 },
+    tv_unit:         { category: 'living',   group: 'Asztal és tárolás',   label: 'TV szekrény',        w: 80,  h: 24 },
+    bookshelf:       { category: 'living',   group: 'Asztal és tárolás',   label: 'Könyvespolc',        w: 70,  h: 20 },
+    fireplace:       { category: 'living',   group: 'Kiegészítők',         label: 'Kandalló',           w: 68,  h: 30 },
+    rug:             { category: 'living',   group: 'Kiegészítők',         label: 'Szőnyeg',            w: 120, h: 80, isFloorItem: true },
 
     // Konyha
-    table:           { category: 'kitchen', label: 'Étkezőasztal',       w: 45,  h: 80 },
-    kitchen_counter: { category: 'kitchen', label: 'Konyhapult',         w: 100, h: 30 },
-    kitchen_sink:    { category: 'kitchen', label: 'Mosogató + csap',    w: 32,  h: 24, countertopMount: true },
-    cooktop:         { category: 'kitchen', label: 'Főzőlap',            w: 30,  h: 24, countertopMount: true },
-    stove:           { category: 'kitchen', label: 'Tűzhely',            w: 30,  h: 30 },
-    fridge:          { category: 'kitchen', label: 'Hűtőszekrény',       w: 35,  h: 35 },
+    table:           { category: 'kitchen',  group: 'Bútorok',             label: 'Étkezőasztal',       w: 45,  h: 80 },
+    kitchen_counter: { category: 'kitchen',  group: 'Bútorok',             label: 'Konyhapult',         w: 100, h: 30 },
+    kitchen_sink:    { category: 'kitchen',  group: 'Gépek és pult-rátét', label: 'Mosogató + csap',    w: 32,  h: 24, countertopMount: true },
+    cooktop:         { category: 'kitchen',  group: 'Gépek és pult-rátét', label: 'Főzőlap',            w: 30,  h: 24, countertopMount: true },
+    stove:           { category: 'kitchen',  group: 'Gépek és pult-rátét', label: 'Tűzhely',            w: 30,  h: 30 },
+    fridge:          { category: 'kitchen',  group: 'Gépek és pult-rátét', label: 'Hűtőszekrény',       w: 35,  h: 35 },
 
     // Hálószoba
-    bed:             { category: 'bedroom', label: 'Franciaágy',         w: 80,  h: 100 },
-    wardrobe:        { category: 'bedroom', label: 'Gardróbszekrény',    w: 90,  h: 30 },
-    nightstand:      { category: 'bedroom', label: 'Éjjeliszekrény',     w: 24,  h: 22 },
+    bed:             { category: 'bedroom',  group: 'Hálóbútorok',         label: 'Franciaágy',         w: 80,  h: 100 },
+    wardrobe:        { category: 'bedroom',  group: 'Hálóbútorok',         label: 'Gardróbszekrény',    w: 90,  h: 30 },
+    nightstand:      { category: 'bedroom',  group: 'Hálóbútorok',         label: 'Éjjeliszekrény',     w: 24,  h: 22 },
+
+    // Fürdőszoba
+    bathtub:         { category: 'bathroom', group: 'Szaniterek',          label: 'Fürdőkád',           w: 85,  h: 38 },
+    toilet:          { category: 'bathroom', group: 'Szaniterek',          label: 'WC csésze',          w: 22,  h: 32 },
 
     // Födém-módosítók (Padló nézet)
     floor_slab:      { category: 'structural', label: 'Padló hozzáadás (+)', w: 200, h: 160, isGroundZone: true, isFloorSlab: true, zoneScope: 'free', defaultPattern: 'smooth' },
     floor_cutout:    { category: 'structural', label: 'Padló kivágás (-)',   w: 100, h: 140, isGroundZone: true, isFloorCutout: true, zoneScope: 'free', defaultPattern: 'smooth' },
 
     // Egyéb
-    floor_zone:      { category: 'other',   label: 'Belső padló zóna',   w: 160, h: 140, isGroundZone: true, zoneScope: 'indoor',  defaultPattern: 'parquet' },
-    stairs:          { category: 'other',   label: 'Lépcső',             w: 50,  h: 130 },
-    bathtub:         { category: 'other',   label: 'Fürdőkád',           w: 85,  h: 38 },
-    toilet:          { category: 'other',   label: 'WC csésze',          w: 22,  h: 32 },
-    desk:            { category: 'other',   label: 'Íróasztal',          w: 70,  h: 35 },
-    plant:           { category: 'other',   label: 'Szobanövény',        w: 25,  h: 25 },
+    stairs:          { category: 'other',    group: 'Szerkezet és padló',  label: 'Lépcső',             w: 50,  h: 130 },
+    floor_zone:      { category: 'other',    group: 'Szerkezet és padló',  label: 'Belső padló zóna',   w: 160, h: 140, isGroundZone: true, zoneScope: 'indoor', defaultPattern: 'parquet' },
+    desk:            { category: 'other',    group: 'Dolgozó és dekor',    label: 'Íróasztal',          w: 70,  h: 35 },
+    plant:           { category: 'other',    group: 'Dolgozó és dekor',    label: 'Szobanövény',        w: 25,  h: 25 },
 
     // Kültér (talajok és kerti elemek)
-    zone_grass:      { category: 'outdoor', label: 'Fű (gyep)',          w: 180, h: 140, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'grass' },
-    zone_soil:       { category: 'outdoor', label: 'Föld / ágyás',       w: 120, h: 90,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'soil' },
-    zone_gravel:     { category: 'outdoor', label: 'Kavicsos út',        w: 160, h: 80,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'gravel' },
-    zone_sand:       { category: 'outdoor', label: 'Homok felület',      w: 120, h: 100, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'sand' },
-    zone_paving:     { category: 'outdoor', label: 'Térkő / terasz',     w: 140, h: 100, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'paving' },
-    zone_water:      { category: 'outdoor', label: 'Kerti tó / medence', w: 140, h: 90,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'water' },
-    tree_deciduous:  { category: 'outdoor', label: 'Lombos fa',          w: 55,  h: 55 },
-    tree_pine:       { category: 'outdoor', label: 'Fenyőfa',            w: 48,  h: 48 },
-    bush:            { category: 'outdoor', label: 'Bokor / sövény',     w: 36,  h: 36 },
-    swing:           { category: 'outdoor', label: 'Hinta',              w: 90,  h: 55 },
-    sandbox:         { category: 'outdoor', label: 'Homokozó',           w: 75,  h: 75 },
-    bench:           { category: 'outdoor', label: 'Kerti pad',          w: 68,  h: 26 },
-    fence:           { category: 'outdoor', label: 'Kerítés szakasz',    w: 100, h: 10 },
-    grill:           { category: 'outdoor', label: 'Kerti grill',        w: 36,  h: 32 }
+    zone_grass:      { category: 'outdoor',  group: 'Talajok (húzással)',  label: 'Fű (gyep)',          w: 180, h: 140, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'grass' },
+    zone_paving:     { category: 'outdoor',  group: 'Talajok (húzással)',  label: 'Térkő / terasz',     w: 140, h: 100, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'paving' },
+    zone_gravel:     { category: 'outdoor',  group: 'Talajok (húzással)',  label: 'Kavicsos út',        w: 160, h: 80,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'gravel' },
+    zone_soil:       { category: 'outdoor',  group: 'Talajok (húzással)',  label: 'Föld / ágyás',       w: 120, h: 90,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'soil' },
+    zone_sand:       { category: 'outdoor',  group: 'Talajok (húzással)',  label: 'Homok felület',      w: 120, h: 100, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'sand' },
+    zone_water:      { category: 'outdoor',  group: 'Talajok (húzással)',  label: 'Kerti tó / medence', w: 140, h: 90,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'water' },
+    fence:           { category: 'outdoor',  group: 'Kerti elemek',        label: 'Kerítés',            w: 100, h: 10,  isLinearDraw: true },
+    tree_deciduous:  { category: 'outdoor',  group: 'Kerti elemek',        label: 'Lombos fa',          w: 55,  h: 55 },
+    tree_pine:       { category: 'outdoor',  group: 'Kerti elemek',        label: 'Fenyőfa',            w: 48,  h: 48 },
+    bush:            { category: 'outdoor',  group: 'Kerti elemek',        label: 'Bokor / sövény',     w: 36,  h: 36 },
+    bench:           { category: 'outdoor',  group: 'Kerti elemek',        label: 'Kerti pad',          w: 68,  h: 26 },
+    swing:           { category: 'outdoor',  group: 'Kerti elemek',        label: 'Hinta',              w: 90,  h: 55 },
+    sandbox:         { category: 'outdoor',  group: 'Kerti elemek',        label: 'Homokozó',           w: 75,  h: 75 },
+    grill:           { category: 'outdoor',  group: 'Kerti elemek',        label: 'Kerti grill',        w: 36,  h: 32 }
 };
 
 const AppStore = {
@@ -128,6 +131,7 @@ const AppStore = {
             doors: [],
             furnitures: [],
             historyStack: [],
+            redoStack: [],
             currentTool: "walls",
             activeFurnitureCategory: "living",
             wallThickness: 20,
@@ -163,6 +167,7 @@ const AppStore = {
             zoneDragCurrent: null,
             zoneDragValid: true,
             zoneDragReason: '',
+            fenceDrawStart: null,
             draggedWallIndex: null,
             hoveredWallIndex: null,
             maybeDraggingWallIndex: null,
@@ -310,13 +315,20 @@ const AppStore = {
                     channels = ['ui', 'canvas', 'scene3d'];
                     break;
                 }
-                case 'CLEAR_SELECTION':
+                case 'CLEAR_SELECTION': {
+                    const hadSelection = (
+                        (this.state.interaction.selectedElement && this.state.interaction.selectedElement.type !== null) ||
+                        (Array.isArray(this.state.interaction.selectedWallIndices) && this.state.interaction.selectedWallIndices.length > 0) ||
+                        this.state.interaction.boxSelectStart !== null ||
+                        this.state.interaction.boxSelectCurrent !== null
+                    );
                     this.state.interaction.selectedElement = { type: null, index: null };
                     this.state.interaction.selectedWallIndices = [];
                     this.state.interaction.boxSelectStart = null;
                     this.state.interaction.boxSelectCurrent = null;
-                    channels = ['ui', 'canvas', 'scene3d'];
+                    channels = hadSelection ? ['ui', 'canvas', 'scene3d'] : ['ui'];
                     break;
+                }
                 case 'SCENE_MUTATED':
                     this._editVersion++;
                     channels = ['canvas', 'scene3d'];
@@ -367,6 +379,7 @@ const AppStore = {
         this.state.editor.doors.length = 0;
         this.state.editor.furnitures.length = 0;
         this.state.editor.historyStack.length = 0;
+        this.state.editor.redoStack.length = 0;
         this.state.editor.wallThickness = defThickness;
         this.state.editor.wallHeight = defHeight;
         this.state.editor.furnitureSize = defFurnSize;
@@ -391,6 +404,7 @@ const AppStore = {
             zoneDragCurrent: null,
             zoneDragValid: true,
             zoneDragReason: '',
+            fenceDrawStart: null,
             draggedWallIndex: null,
             hoveredWallIndex: null,
             maybeDraggingWallIndex: null,
@@ -418,25 +432,30 @@ const AppStore = {
             if (this._isLoadingPlan) return;
 
             const currentFloorIdx = this.state.project.currentFloor || 0;
-            const syncedFloors = JSON.parse(JSON.stringify(this.state.project.floorPlans || [])).map(fl => ({
-                nodes: Array.isArray(fl && fl.nodes) ? fl.nodes : [],
-                walls: Array.isArray(fl && fl.walls) ? fl.walls : [],
-                windows: Array.isArray(fl && fl.windows) ? fl.windows : [],
-                doors: Array.isArray(fl && fl.doors) ? fl.doors : [],
-                furnitures: Array.isArray(fl && fl.furnitures) ? fl.furnitures : [],
-                floorPattern: (fl && typeof fl.floorPattern === 'string') ? fl.floorPattern : 'smooth',
-                historyStack: []
-            }));
-            const curPattern = (syncedFloors[currentFloorIdx] && syncedFloors[currentFloorIdx].floorPattern) || 'smooth';
-            syncedFloors[currentFloorIdx] = {
-                nodes: JSON.parse(JSON.stringify(this.state.editor.nodes)),
-                walls: JSON.parse(JSON.stringify(this.state.editor.walls)),
-                windows: JSON.parse(JSON.stringify(this.state.editor.windows)),
-                doors: JSON.parse(JSON.stringify(this.state.editor.doors)),
-                furnitures: JSON.parse(JSON.stringify(this.state.editor.furnitures)),
-                floorPattern: curPattern,
-                historyStack: []
-            };
+            const rawFloors = Array.isArray(this.state.project.floorPlans) ? this.state.project.floorPlans : [];
+            const syncedFloors = rawFloors.map((fl, idx) => {
+                const src = (idx === currentFloorIdx) ? this.state.editor : fl;
+                return {
+                    nodes: Array.isArray(src && src.nodes) ? src.nodes : [],
+                    walls: Array.isArray(src && src.walls) ? src.walls : [],
+                    windows: Array.isArray(src && src.windows) ? src.windows : [],
+                    doors: Array.isArray(src && src.doors) ? src.doors : [],
+                    furnitures: Array.isArray(src && src.furnitures) ? src.furnitures : [],
+                    floorPattern: (fl && typeof fl.floorPattern === 'string') ? fl.floorPattern : 'smooth',
+                    historyStack: []
+                };
+            });
+            if (!syncedFloors[currentFloorIdx]) {
+                syncedFloors[currentFloorIdx] = {
+                    nodes: Array.isArray(this.state.editor.nodes) ? this.state.editor.nodes : [],
+                    walls: Array.isArray(this.state.editor.walls) ? this.state.editor.walls : [],
+                    windows: Array.isArray(this.state.editor.windows) ? this.state.editor.windows : [],
+                    doors: Array.isArray(this.state.editor.doors) ? this.state.editor.doors : [],
+                    furnitures: Array.isArray(this.state.editor.furnitures) ? this.state.editor.furnitures : [],
+                    floorPattern: 'smooth',
+                    historyStack: []
+                };
+            }
 
             const hasAnyContent = syncedFloors.some(
                 f => (f.walls && f.walls.length > 0) || (f.furnitures && f.furnitures.length > 0)
@@ -581,6 +600,7 @@ const stateMappings = {
     doors: ['editor', 'doors'],
     furnitures: ['editor', 'furnitures'],
     historyStack: ['editor', 'historyStack'],
+    redoStack: ['editor', 'redoStack'],
     currentTool: ['editor', 'currentTool'],
     activeFurnitureCategory: ['editor', 'activeFurnitureCategory'],
     wallThickness: ['editor', 'wallThickness'],
@@ -610,6 +630,7 @@ const stateMappings = {
     zoneDragCurrent: ['interaction', 'zoneDragCurrent'],
     zoneDragValid: ['interaction', 'zoneDragValid'],
     zoneDragReason: ['interaction', 'zoneDragReason'],
+    fenceDrawStart: ['interaction', 'fenceDrawStart'],
     draggedWallIndex: ['interaction', 'draggedWallIndex'],
     hoveredWallIndex: ['interaction', 'hoveredWallIndex'],
     maybeDraggingWallIndex: ['interaction', 'maybeDraggingWallIndex'],

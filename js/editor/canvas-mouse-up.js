@@ -196,6 +196,7 @@ canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     isDrawing = false;
     currentStartNode = null;
+    fenceDrawStart = null;
     maybeDraggingWallIndex = null;
     draggedWallEndpoint = null;
     window._wallDragOrigin = null;

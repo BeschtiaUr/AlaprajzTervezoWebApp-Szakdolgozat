@@ -1,4 +1,4 @@
-// Three.js 3D motor – nyílászárók, 3D bútorok, osztott nézet és kamera módok
+// Three.js 3D motor: nyílászárók, bútorok, osztott nézet és kamera módok
 
 const Viewer3D = {
     WORLD_ORIGIN_X: 500,
@@ -16,9 +16,14 @@ const Viewer3D = {
     needsInitialFocus: true,
     animationFrameId: null,
     _rebuildPending: false,
+    _rebuildRafId: null,
+    _builtInWalkMode: false,
+    _maxRenderedWalkFloor: -1,
+    _unitBoxGeo: null,
+    _unitCylGeos: {},
     _lastBounds: null,
 
-    // 3D Kamera módok ('orbit' = Külső Nézet | 'walk' = Belső Séta)
+    // 3D kamera módok ('orbit' = külső nézet, 'walk' = belső séta)
     cameraMode: 'orbit',
     _savedOrbitState: null,
     _walkControlsBound: false,
@@ -26,6 +31,7 @@ const Viewer3D = {
     _wallMaterialCache: {},
     _wallTextureCache: {},
     _floorTextureCache: {},
+    _floorMaterialCache: {},
     _furnTextureCache: {},
     _furnMaterialCache: {},
     walkState: {
@@ -106,7 +112,7 @@ const Viewer3D = {
             doorHandle: std(0xd4af37, 0.22, 0.88),
             selectionHighlight: line(0xf39c12, 1.0),
 
-            // Bútor anyagok (4 kategória harmonizálva a 2D színpalettával)
+            // Bútor anyagok (harmonizálva a 2D színpalettával)
             sofaMain: std(0xd9483b, 0.82, 0.02),
             sofaTrim: std(0xb53226, 0.85, 0.02),
             armchairMain: std(0xe67e22, 0.82, 0.02),
@@ -168,7 +174,11 @@ const Viewer3D = {
             fenceWood: std(0x9c734e, 0.78, 0.02),
             sandboxWood: std(0xa67549, 0.74, 0.02),
             pondRim: std(0x94999e, 0.84, 0.04),
-            emberGlow: std(0xff5a1f, 0.4, 0.05, { emissive: 0xd9380f, emissiveIntensity: 0.7 })
+            emberGlow: std(0xff5a1f, 0.4, 0.05, { emissive: 0xd9380f, emissiveIntensity: 0.7 }),
+            fireplaceStone: std(0x8d7b6d, 0.86, 0.02),
+            fireplaceMantel: std(0x6b5b4e, 0.72, 0.03),
+            fireOrange: std(0xff6b1a, 0.35, 0.0, { emissive: 0xff5a14, emissiveIntensity: 0.95 }),
+            fireYellow: std(0xffd166, 0.25, 0.0, { emissive: 0xffb703, emissiveIntensity: 1.0 })
         };
     },
 
@@ -195,6 +205,8 @@ const Viewer3D = {
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.autoUpdate = false;
+        this.renderer.shadowMap.needsUpdate = true;
 
         container.innerHTML = '';
         container.appendChild(this.renderer.domElement);
@@ -225,8 +237,8 @@ const Viewer3D = {
         dirLight.shadow.mapSize.height = 2048;
         dirLight.shadow.camera.near = 50;
         dirLight.shadow.camera.far = 3600;
-        dirLight.shadow.bias = -0.0004;
-        dirLight.shadow.normalBias = 1.4;
+        dirLight.shadow.bias = -0.00025;
+        dirLight.shadow.normalBias = 0.35;
         const d = 1200;
         dirLight.shadow.camera.left = -d;
         dirLight.shadow.camera.right = d;

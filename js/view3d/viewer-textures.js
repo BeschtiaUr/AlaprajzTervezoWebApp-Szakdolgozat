@@ -397,12 +397,24 @@ Object.assign(Viewer3D, {
             water: 0.22
         };
 
+        if (!this._floorMaterialCache) this._floorMaterialCache = {};
+        const tileSz = tileSizes[patternType] || 90;
+        const repX = Math.max(0.5, Math.round((worldW / tileSz) * 20) / 20);
+        const repY = Math.max(0.5, Math.round((worldD / tileSz) * 20) / 20);
+        const cacheKey = `${patternType}|${repX}|${repY}`;
+        if (this._floorMaterialCache[cacheKey]) {
+            return this._floorMaterialCache[cacheKey];
+        }
+
         let map = null;
-        if (baseTex && typeof baseTex.clone === 'function') {
-            map = baseTex.clone();
-            map.needsUpdate = true;
-            const tileSz = tileSizes[patternType] || 90;
-            map.repeat.set(Math.max(0.5, worldW / tileSz), Math.max(0.5, worldD / tileSz));
+        if (baseTex) {
+            if (Math.abs(repX - 1) < 0.001 && Math.abs(repY - 1) < 0.001) {
+                map = baseTex;
+            } else if (typeof baseTex.clone === 'function') {
+                map = baseTex.clone();
+                map.needsUpdate = true;
+                map.repeat.set(repX, repY);
+            }
         }
 
         const mat = new THREE.MeshStandardMaterial({
@@ -411,8 +423,9 @@ Object.assign(Viewer3D, {
             roughness: roughnessMap[patternType] !== undefined ? roughnessMap[patternType] : 0.85,
             metalness: patternType === 'water' ? 0.12 : 0.0
         });
-        mat.userData.shared = false;
-        mat.userData.disposeMap = !!map;
+        mat.userData.shared = true;
+        mat.userData.disposeMap = false;
+        this._floorMaterialCache[cacheKey] = mat;
         return mat;
     },
 
@@ -577,6 +590,8 @@ Object.assign(Viewer3D, {
             case 'bookshelf':
             case 'wardrobe':
                 M.woodWalnut = mainMat; M.woodDark = trimMat; break;
+            case 'fireplace':
+                M.fireplaceStone = mainMat; M.fireplaceMantel = trimMat; break;
             case 'table':
                 M.tableTopWhite = mainMat; M.chairFabric = trimMat; break;
             case 'kitchen_counter':

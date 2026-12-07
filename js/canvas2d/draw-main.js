@@ -445,6 +445,134 @@ function draw() {
                     ctx.fillText(hint, 7, 0.5);
                     ctx.restore();
                 }
+            } else if (FURNITURE_CATALOG[selectedFurnitureType] && FURNITURE_CATALOG[selectedFurnitureType].isLinearDraw) {
+                const invZ = 1 / Math.max(0.25, zoomFactor);
+                const existingEnds = (typeof getFenceEndpoints === 'function') ? getFenceEndpoints() : [];
+                if (existingEnds.length > 0) {
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(61, 155, 142, 0.78)';
+                    existingEnds.forEach(ep => {
+                        ctx.beginPath();
+                        ctx.arc(ep.x, ep.y, 3.5 * invZ, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                    ctx.restore();
+                }
+
+                const pt = (typeof snapFencePoint === 'function')
+                    ? snapFencePoint(mousePosition, fenceDrawStart)
+                    : { x: mousePosition.x, y: mousePosition.y, snapped: false, alignX: null, alignY: null };
+
+                if (fenceDrawStart) {
+                    const dx = pt.x - fenceDrawStart.x;
+                    const dy = pt.y - fenceDrawStart.y;
+                    const len = Math.hypot(dx, dy);
+
+                    // Tengely-segédvonal 90°-os módban vagy közel vízszintes/függőleges iránynál
+                    if (len > 4 && (isNinetyDegreeMode || Math.abs(dx) < 3 || Math.abs(dy) < 3)) {
+                        const ux = dx / len;
+                        const uy = dy / len;
+                        const ext = 50 * invZ;
+                        ctx.save();
+                        ctx.strokeStyle = 'rgba(61, 155, 142, 0.85)';
+                        ctx.lineWidth = 1.4 * invZ;
+                        ctx.setLineDash([7 * invZ, 5 * invZ]);
+                        ctx.beginPath();
+                        ctx.moveTo(fenceDrawStart.x - ux * ext, fenceDrawStart.y - uy * ext);
+                        ctx.lineTo(pt.x + ux * ext, pt.y + uy * ext);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                        ctx.restore();
+                    }
+
+                    // Kék X/Y igazítási segédvonalak más kerítésekhez és falcsomópontokhoz
+                    if (pt.alignX || pt.alignY) {
+                        ctx.save();
+                        ctx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
+                        ctx.lineWidth = 1.25 * invZ;
+                        ctx.setLineDash([5 * invZ, 4 * invZ]);
+                        [pt.alignX, pt.alignY].forEach(refPt => {
+                            if (!refPt) return;
+                            ctx.beginPath();
+                            ctx.moveTo(refPt.x, refPt.y);
+                            ctx.lineTo(pt.x, pt.y);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                            ctx.beginPath();
+                            ctx.arc(refPt.x, refPt.y, 7 * invZ, 0, Math.PI * 2);
+                            ctx.stroke();
+                            ctx.setLineDash([5 * invZ, 4 * invZ]);
+                        });
+                        ctx.setLineDash([]);
+                        ctx.restore();
+                    }
+
+                    // Kerítésszakasz előnézete és élő méretcímke
+                    if (len >= 6) {
+                        const midX = (fenceDrawStart.x + pt.x) / 2;
+                        const midY = (fenceDrawStart.y + pt.y) / 2;
+                        const ang = Math.atan2(dy, dx);
+                        const metaH = FURNITURE_CATALOG[selectedFurnitureType].h || 10;
+                        drawFurnitureItem(midX, midY, selectedFurnitureType, ang, 100, true, len, metaH);
+                        if (typeof drawLiveWallMeasurementPill === 'function') {
+                            drawLiveWallMeasurementPill(fenceDrawStart.x, fenceDrawStart.y, pt.x, pt.y, metaH, invZ);
+                        }
+                    }
+
+                    // Kezdőpont jelölése
+                    ctx.save();
+                    ctx.fillStyle = '#3d9b8e';
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.6 * invZ;
+                    ctx.beginPath();
+                    ctx.arc(fenceDrawStart.x, fenceDrawStart.y, 5 * invZ, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                } else {
+                    // Célkereszt és rövid súgócímke a kezdőpont kijelölése előtt
+                    ctx.save();
+                    ctx.strokeStyle = '#3d9b8e';
+                    ctx.lineWidth = 1.8 * invZ;
+                    const arm = 9 * invZ;
+                    ctx.beginPath();
+                    ctx.moveTo(pt.x - arm, pt.y);
+                    ctx.lineTo(pt.x + arm, pt.y);
+                    ctx.moveTo(pt.x, pt.y - arm);
+                    ctx.lineTo(pt.x, pt.y + arm);
+                    ctx.stroke();
+
+                    const hint = 'Kattints a kerítés kezdőpontjához';
+                    ctx.translate(pt.x + 12 * invZ, pt.y - 16 * invZ);
+                    ctx.scale(invZ, invZ);
+                    ctx.font = '600 11px Inter, Segoe UI, sans-serif';
+                    const m = ctx.measureText(hint);
+                    const bw = m.width + 14;
+                    const bh = 21;
+                    ctx.fillStyle = 'rgba(24, 34, 44, 0.88)';
+                    ctx.beginPath();
+                    if (typeof ctx.roundRect === 'function') ctx.roundRect(0, -bh / 2, bw, bh, 5);
+                    else ctx.rect(0, -bh / 2, bw, bh);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(hint, 7, 0.5);
+                    ctx.restore();
+                }
+
+                // Végpont tapadási gyűrű
+                if (pt.snapped) {
+                    ctx.save();
+                    ctx.strokeStyle = '#3d9b8e';
+                    ctx.fillStyle = 'rgba(61, 155, 142, 0.22)';
+                    ctx.lineWidth = 2 * invZ;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 11 * invZ, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
             } else {
                 drawFurnitureItem(mousePosition.x, mousePosition.y, selectedFurnitureType, currentFurnitureAngle, furnitureSize, true);
             }

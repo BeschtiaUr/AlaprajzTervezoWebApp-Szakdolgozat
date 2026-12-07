@@ -187,13 +187,19 @@ function drawOutdoorItem2D(type, w, h, hw, hh, furnObj, isSelected) {
             break;
         }
         case 'fence': {
-            ctx.fillStyle = '#8d6e63';
-            ctx.strokeStyle = '#4e342e';
+            const customCol = (furnObj && typeof furnObj.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(furnObj.color))
+                ? furnObj.color
+                : null;
+            const postCol = (customCol && typeof darkenHexColor === 'function') ? darkenHexColor(customCol, 0.72) : '#5d4037';
+            const edgeCol = (customCol && typeof darkenHexColor === 'function') ? darkenHexColor(customCol, 0.55) : '#4e342e';
+
+            ctx.fillStyle = customCol || '#8d6e63';
+            ctx.strokeStyle = edgeCol;
             ctx.lineWidth = 1.4;
             ctx.fillRect(-hw, -Math.max(2, hh * 0.45), w, Math.max(4, h * 0.45));
             ctx.strokeRect(-hw, -Math.max(2, hh * 0.45), w, Math.max(4, h * 0.45));
             const posts = Math.max(2, Math.round(w / 28) + 1);
-            ctx.fillStyle = '#5d4037';
+            ctx.fillStyle = postCol;
             for (let i = 0; i < posts; i++) {
                 const px = -hw + (i / (posts - 1)) * w;
                 ctx.fillRect(px - 3, -hh, 6, h);

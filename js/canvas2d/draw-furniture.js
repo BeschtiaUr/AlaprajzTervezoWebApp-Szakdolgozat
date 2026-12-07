@@ -1,6 +1,6 @@
 // 2D beltéri bútorok és lépcső szimbólumok kirajzolása
 
-// 4 Bútorkategória procedurális rajzolása
+// Bútorok procedurális rajzolása
 function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, customW = null, customH = null, furnObj = null, isSelected = false) {
     ctx.save();
     ctx.translate(x, y);
@@ -74,6 +74,43 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
                 ctx.fillStyle = bookColors[i % bookColors.length];
                 ctx.fillRect(innerX + i * bw + 0.5, -hh + 3, Math.max(1, bw - 1), h - 6);
             }
+            break;
+        }
+        case 'fireplace': {
+            // Kandallótest és felső kőpárkány (hátlapja -Y felé simul a falhoz)
+            ctx.fillStyle = customCol || '#8d7b6d';
+            ctx.fillRect(-hw, -hh, w, h);
+            ctx.strokeRect(-hw, -hh, w, h);
+
+            ctx.fillStyle = customTrim || '#6f5f53';
+            ctx.fillRect(-hw, -hh, w, h * 0.24);
+            ctx.strokeRect(-hw, -hh, w, h * 0.24);
+
+            // Belső tűztér (+Y elülső nyílás)
+            const boxW = w * 0.56;
+            const boxH = h * 0.52;
+            ctx.fillStyle = '#24292e';
+            ctx.fillRect(-boxW / 2, hh - boxH, boxW, boxH);
+            ctx.strokeRect(-boxW / 2, hh - boxH, boxW, boxH);
+
+            // Két hasáb fa + láng szimbólum
+            ctx.strokeStyle = '#6d4c41';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(-boxW * 0.3, hh - boxH * 0.32);
+            ctx.lineTo(boxW * 0.3, hh - boxH * 0.62);
+            ctx.moveTo(-boxW * 0.28, hh - boxH * 0.62);
+            ctx.lineTo(boxW * 0.28, hh - boxH * 0.3);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ff6b1a';
+            ctx.beginPath();
+            ctx.arc(0, hh - boxH * 0.48, Math.min(boxW, boxH) * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffd166';
+            ctx.beginPath();
+            ctx.arc(0, hh - boxH * 0.45, Math.min(boxW, boxH) * 0.14, 0, Math.PI * 2);
+            ctx.fill();
             break;
         }
         case 'rug': {

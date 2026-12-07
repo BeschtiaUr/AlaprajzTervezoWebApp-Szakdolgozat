@@ -100,6 +100,14 @@ Object.assign(DXFExporter, {
                     });
                 } else if (f.type === 'bathtub') {
                     addLocalRect(-hw * 0.85, -hh * 0.78, w * 0.85, h * 0.78);
+                } else if (f.type === 'fireplace') {
+                    // Kandalló belső tűztere és hátsó párkányvonal
+                    const boxW = w * 0.56;
+                    const boxH = h * 0.52;
+                    addLocalRect(-boxW / 2, hh - boxH, boxW, boxH);
+                    const p1 = localToCad(-hw, -hh + h * 0.24);
+                    const p2 = localToCad(hw, -hh + h * 0.24);
+                    this.addLine(entityLines, 'BUTOROK', p1.x, p1.y, p2.x, p2.y);
                 } else if (f.type === 'kitchen_counter') {
                     const a = localToCad(-hw, hh - 3);
                     const b = localToCad(hw, hh - 3);

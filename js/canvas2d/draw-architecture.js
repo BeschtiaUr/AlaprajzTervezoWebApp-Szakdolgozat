@@ -12,19 +12,22 @@ function drawGrid(isDark = false) {
     const majorStep = GRID_SIZE * 5;
 
     ctx.lineWidth = 1 / zoomFactor;
-    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.11)' : 'rgba(71, 98, 122, 0.14)';
-    ctx.beginPath();
-    for (let x = startX; x <= right; x += GRID_SIZE) {
-        if (x % majorStep === 0) continue;
-        ctx.moveTo(x, top);
-        ctx.lineTo(x, bottom);
+    // Nagyon távoli zoomnál elég a fő rasztervonalakat rajzolni
+    if (GRID_SIZE * zoomFactor >= 6) {
+        ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.11)' : 'rgba(71, 98, 122, 0.14)';
+        ctx.beginPath();
+        for (let x = startX; x <= right; x += GRID_SIZE) {
+            if (x % majorStep === 0) continue;
+            ctx.moveTo(x, top);
+            ctx.lineTo(x, bottom);
+        }
+        for (let y = startY; y <= bottom; y += GRID_SIZE) {
+            if (y % majorStep === 0) continue;
+            ctx.moveTo(left, y);
+            ctx.lineTo(right, y);
+        }
+        ctx.stroke();
     }
-    for (let y = startY; y <= bottom; y += GRID_SIZE) {
-        if (y % majorStep === 0) continue;
-        ctx.moveTo(left, y);
-        ctx.lineTo(right, y);
-    }
-    ctx.stroke();
 
     // Fő rasztervonalak (minden 5. rácsnál)
     ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(71, 98, 122, 0.28)';

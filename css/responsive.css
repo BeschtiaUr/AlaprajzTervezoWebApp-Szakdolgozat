@@ -1,6 +1,6 @@
 /* Reszponzív elrendezés és médiakérdések (kisebb laptop, tablet, mobil) */
 
-/* Kompakt laptop képernyők (1025px – 1280px) */
+/* Kompakt laptop képernyők (1025px - 1280px) */
 @media (max-width: 1280px) {
     .toolbar {
         width: 198px;
@@ -51,7 +51,7 @@
     }
 }
 
-/* Kisebb laptop és fekvő tablet (821px – 1024px) */
+/* Kisebb laptop és fekvő tablet (821px - 1024px) */
 @media (max-width: 1024px) {
     .toolbar {
         width: 176px;

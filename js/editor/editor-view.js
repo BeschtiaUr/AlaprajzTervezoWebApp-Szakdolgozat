@@ -344,21 +344,42 @@ function renderFurnitureCategory(categoryKey) {
     const factor = getActiveUnitFactor();
     const unit = getActiveUnitLabel();
 
-    Object.entries(FURNITURE_CATALOG).forEach(([typeKey, item]) => {
-        if (item.category === categoryKey) {
-            const btn = document.createElement('button');
-            btn.className = 'tool-btn furniture-btn';
-            if (currentTool === 'furniture' && selectedFurnitureType === typeKey) {
-                btn.classList.add('active');
-            }
+    const entries = Object.entries(FURNITURE_CATALOG).filter(([, item]) => item.category === categoryKey);
+    const groups = new Set(entries.map(([, item]) => item.group || ''));
+    const showGroupHeadings = groups.size > 1;
+    let lastGroup = null;
+
+    entries.forEach(([typeKey, item]) => {
+        if (showGroupHeadings && item.group && item.group !== lastGroup) {
+            lastGroup = item.group;
+            const heading = document.createElement('div');
+            heading.className = 'furn-group-heading';
+            heading.textContent = item.group;
+            furnitureCategoryItems.appendChild(heading);
+        }
+
+        const btn = document.createElement('button');
+        btn.className = 'tool-btn furniture-btn';
+        if (currentTool === 'furniture' && selectedFurnitureType === typeKey) {
+            btn.classList.add('active');
+        }
+
+        let tagText;
+        if (item.isLinearDraw) {
+            tagText = 'vonalhúzás';
+        } else if (item.isGroundZone) {
+            tagText = 'területhúzás';
+        } else {
             const wVal = Math.round(item.w * factor);
             const hVal = Math.round(item.h * factor);
-            btn.innerHTML = `<span>${item.label}</span> <small class="furn-dim-tag">${wVal}×${hVal} ${unit}</small>`;
-            btn.onclick = () => {
-                setActiveTool('furniture', btn, typeKey);
-            };
-            furnitureCategoryItems.appendChild(btn);
+            tagText = `${wVal}×${hVal} ${unit}`;
         }
+
+        btn.innerHTML = `<span>${item.label}</span> <small class="furn-dim-tag">${tagText}</small>`;
+        btn.onclick = () => {
+            setActiveTool('furniture', btn, typeKey);
+        };
+        furnitureCategoryItems.appendChild(btn);
     });
 }
 
@@ -396,12 +417,14 @@ function setActiveTool(toolId, btnElement, extraType = null, options = {}) {
 
     const furnitureSettingsWidget = document.getElementById('furnitureSettingsWidget');
     if (furnitureSettingsWidget) {
-        const isGroundDrag = extraType && FURNITURE_CATALOG[extraType] && FURNITURE_CATALOG[extraType].isGroundZone;
-        furnitureSettingsWidget.style.display = (toolId === 'furniture' && !isGroundDrag && !isFloorEditMode) ? 'flex' : 'none';
+        const meta = extraType && FURNITURE_CATALOG[extraType];
+        const hideSizeSlider = !!(meta && (meta.isGroundZone || meta.isLinearDraw));
+        furnitureSettingsWidget.style.display = (toolId === 'furniture' && !hideSizeSlider && !isFloorEditMode) ? 'flex' : 'none';
     }
 
     isDrawing = false;
     currentStartNode = null;
+    fenceDrawStart = null;
     draggedWallIndex = null;
     draggedFurnitureIndex = null;
     draggedWindowIndex = null;

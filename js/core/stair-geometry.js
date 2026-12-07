@@ -54,7 +54,7 @@ function pointInPolygon2D(px, py, poly) {
     return inside;
 }
 
-// 2D konvex burok (Monotone Chain) – tetszőleges szögű törésponti pihenő lefedéséhez
+// 2D konvex burok (Monotone Chain) a törésponti pihenőkhöz
 function computeConvexHull2D(points) {
     if (!points || points.length <= 3) return points ? [...points] : [];
     const pts = points.map(p => ({ x: p.x, y: p.y })).sort((a, b) => (a.x !== b.x ? a.x - b.x : a.y - b.y));

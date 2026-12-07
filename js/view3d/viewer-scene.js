@@ -1,48 +1,72 @@
 // Teljes 3D színtér újraépítése, födém-kivágások és animációs ciklus
 Object.assign(Viewer3D, {
+    // Belső sétában már felépített szintek között azonnali kameraváltás újraépítés nélkül
+    switchWalkFloorFast(targetFloor) {
+        if (!this.isInitialized || this.cameraMode !== 'walk') return false;
+        if (!this._builtInWalkMode || this._rebuildPending) return false;
+        if (targetFloor < 0 || targetFloor > this._maxRenderedWalkFloor) return false;
+        if (selectedElement && selectedElement.type !== null) return false;
+
+        this._lastFloorRendered = targetFloor;
+        this.resetWalkPosition();
+        return true;
+    },
+
     // Teljes 3D színtér újraépítése (falak + nyílászárók + bútorok + szintek)
     rebuild3DScene() {
         if (!this.isInitialized) this.init();
         if (!this.buildingGroup) return;
 
+        // Ha függőben volt ütemezett újraépítés, töröljük, hogy ne fusson le kétszer
+        if (this._rebuildRafId && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._rebuildRafId);
+            this._rebuildRafId = null;
+        }
+        this._rebuildPending = false;
+
         // Teljes törlés
         this.disposeObject3D(this.buildingGroup);
 
-        // Aktuális szint szinkronizálása a floorPlans tömbbe (padlóminta megőrzésével, historyStack nélkül)
         const curPat = (floorPlans[currentFloor] && floorPlans[currentFloor].floorPattern) || 'smooth';
-        floorPlans[currentFloor] = {
-            nodes: JSON.parse(JSON.stringify(nodes)),
-            walls: JSON.parse(JSON.stringify(walls)),
-            windows: JSON.parse(JSON.stringify(windows)),
-            doors: JSON.parse(JSON.stringify(doors)),
-            furnitures: JSON.parse(JSON.stringify(furnitures)),
-            floorPattern: curPat,
-            historyStack: []
+        const activeFloorView = {
+            nodes,
+            walls,
+            windows,
+            doors,
+            furnitures,
+            floorPattern: curPat
         };
+        const getFloorData = (idx) => (idx === currentFloor ? activeFloorView : floorPlans[idx]);
 
         const hPx = wallHeight || 135;
         const slabThickness = this.SLAB_THICKNESS;
         const floorStep = hPx + slabThickness;
 
-        // Belső séta (walk) módban az ÖSSZES tartalommal rendelkező szintet rendereljük,
-        // hogy látszódjon a plafon (ha van fentebbi szint) és fel lehessen menni a lépcsőn
-        // Külső (orbit) nézetben a kiválasztott szint feletti emeletek rejtve maradnak.
+        // Belső séta módban az összes tartalommal rendelkező szintet rendereljük,
+        // külső nézetben a kiválasztott szint feletti emeletek rejtve maradnak
         const floorHasContent = (fp) => !!(fp && ((fp.walls && fp.walls.length > 0) || (fp.furnitures && fp.furnitures.length > 0)));
-        let floorsToRender;
+        const floorCount = Math.max(floorPlans.length, (currentFloor || 0) + 1);
+        let floorsToRender = [];
         if (this.cameraMode === 'walk') {
             let maxPopulated = currentFloor || 0;
-            floorPlans.forEach((fp, i) => {
-                if (floorHasContent(fp)) maxPopulated = Math.max(maxPopulated, i);
-            });
-            floorsToRender = floorPlans
-                .slice(0, maxPopulated + 1)
-                .map((fp, idx) => ({ fp, idx }));
+            for (let i = 0; i < floorCount; i++) {
+                if (floorHasContent(getFloorData(i))) maxPopulated = Math.max(maxPopulated, i);
+            }
+            for (let i = 0; i <= maxPopulated; i++) {
+                floorsToRender.push({ fp: getFloorData(i), idx: i });
+            }
+            this._builtInWalkMode = true;
+            this._maxRenderedWalkFloor = maxPopulated;
         } else {
-            floorsToRender = showAllFloors3D
-                ? floorPlans
-                    .slice(0, currentFloor + 1)
-                    .map((fp, idx) => ({ fp, idx }))
-                : [{ fp: floorPlans[currentFloor], idx: 0 }];
+            this._builtInWalkMode = false;
+            this._maxRenderedWalkFloor = -1;
+            if (showAllFloors3D) {
+                for (let i = 0; i <= (currentFloor || 0); i++) {
+                    floorsToRender.push({ fp: getFloorData(i), idx: i });
+                }
+            } else {
+                floorsToRender = [{ fp: getFloorData(currentFloor), idx: 0 }];
+            }
         }
 
         // Épület befoglaló téglalapjának meghatározása (falak + bútorok)
@@ -148,7 +172,7 @@ Object.assign(Viewer3D, {
 
             // Automatikus alap-födém a zárt falpoligonokból
             if (floorHasContent(fp)) {
-                const prevFp = idx > 0 ? floorPlans[idx - 1] : null;
+                const prevFp = idx > 0 ? getFloorData(idx - 1) : null;
                 let { roomPolys, wallFootPolys } = this.collectFloorPolygonsFromWalls(fp);
 
                 // Belső séta módban az alsó szint zárt szobái fölé is kerül plafon
@@ -387,7 +411,7 @@ Object.assign(Viewer3D, {
         if (this.cameraMode === 'walk' && this.camera) {
             const floorChanged = (this._lastFloorRendered !== currentFloor);
             if (floorChanged) {
-                this.resetWalkPosition();
+                this.resetWalkPosition(true);
             } else {
                 const footY = this.walkState.currentFootY || (this.walkState.currentWalkFloor * floorStep + this.SLAB_THICKNESS);
                 this.camera.position.y = footY + this.getWalkEyeHeight();
@@ -398,7 +422,7 @@ Object.assign(Viewer3D, {
         // Első megnyitáskor automatikusan az épületre fókuszálunk
         if (this.needsInitialFocus) {
             if (this.cameraMode === 'walk') {
-                this.resetWalkPosition();
+                this.resetWalkPosition(true);
             } else {
                 this.focusOnBuilding(true);
             }
@@ -406,6 +430,7 @@ Object.assign(Viewer3D, {
         }
 
         if (this.renderer && this.scene && this.camera) {
+            if (this.renderer.shadowMap) this.renderer.shadowMap.needsUpdate = true;
             this.renderer.render(this.scene, this.camera);
         }
     },

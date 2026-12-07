@@ -1,7 +1,30 @@
 // Zárt falak által határolt helyiségek felismerése és zóna-ellenőrzés
 
+const _enclosedRoomsCache = new Map();
+const _effectiveFloorCache = new Map();
+const _ROOM_CACHE_LIMIT = 24;
+
+function buildWallsGeometryKey(srcNodes, srcWalls) {
+    if (!Array.isArray(srcNodes) || !Array.isArray(srcWalls) || srcWalls.length === 0) return 'empty';
+    let out = `${srcWalls.length}:`;
+    for (let i = 0; i < srcWalls.length; i++) {
+        const w = srcWalls[i];
+        if (!w) continue;
+        const a = srcNodes[w.startNode];
+        const b = srcNodes[w.endNode];
+        if (!a || !b) continue;
+        out += `${Math.round(a.x * 10)},${Math.round(a.y * 10)},${Math.round(b.x * 10)},${Math.round(b.y * 10)};`;
+    }
+    return out;
+}
+
 function getEnclosedWallPolygons(srcNodes = nodes, srcWalls = walls) {
     if (!Array.isArray(srcNodes) || !Array.isArray(srcWalls) || srcWalls.length < 3) return [];
+
+    const geomKey = buildWallsGeometryKey(srcNodes, srcWalls);
+    if (_enclosedRoomsCache.has(geomKey)) {
+        return _enclosedRoomsCache.get(geomKey);
+    }
 
     // Nyers falszakaszok összegyűjtése
     const rawSegs = [];
@@ -93,7 +116,7 @@ function getEnclosedWallPolygons(srcNodes = nodes, srcWalls = walls) {
         }
     }
 
-    // Zsákutca (1 fokszámú) falvégek iteratív lemetszése – csak a zárt hurkok maradnak
+    // Zsákutca (1 fokszámú) falvégek iteratív lemetszése, hogy csak zárt hurkok maradjanak
     const adj = Array.from({ length: verts.length }, () => new Set());
     edges.forEach(([u, v]) => { adj[u].add(v); adj[v].add(u); });
     const queue = [];
@@ -168,7 +191,7 @@ function getEnclosedWallPolygons(srcNodes = nodes, srcWalls = walls) {
             if (p1.y > maxY) maxY = p1.y;
         }
         const area = area2 * 0.5;
-        if (area <= 120) continue; // Külső végtelen tartomány (negatív) vagy túl apró degenerált hurok kizárva
+        if (area <= 120) continue; // Külső tartomány vagy túl kicsi hurok kizárva
 
         // Belső belső mintapontok gyűjtése (konkáv L/U helyiségekhez is)
         const interiorPts = [];
@@ -197,6 +220,10 @@ function getEnclosedWallPolygons(srcNodes = nodes, srcWalls = walls) {
         rooms.push({ poly: cycle, area, minX, maxX, minY, maxY, interiorPts });
     }
 
+    if (_enclosedRoomsCache.size >= _ROOM_CACHE_LIMIT) {
+        _enclosedRoomsCache.delete(_enclosedRoomsCache.keys().next().value);
+    }
+    _enclosedRoomsCache.set(geomKey, rooms);
     return rooms;
 }
 
@@ -242,6 +269,35 @@ function validateGroundZonePlacement(rect, scope, srcNodes = nodes, srcWalls = w
         const dx = wx - rect.x, dy = wy - rect.y;
         return { x: dx * cosA + dy * sinA, y: -dx * sinA + dy * cosA };
     };
+
+    // Gyors befoglaló téglalap szűrés a részletes ponttesztek előtt
+    const c0 = toWorld(-rect.w / 2, -rect.h / 2);
+    const c1 = toWorld(rect.w / 2, -rect.h / 2);
+    const c2 = toWorld(rect.w / 2, rect.h / 2);
+    const c3 = toWorld(-rect.w / 2, rect.h / 2);
+    const rMinX = Math.min(c0.x, c1.x, c2.x, c3.x);
+    const rMaxX = Math.max(c0.x, c1.x, c2.x, c3.x);
+    const rMinY = Math.min(c0.y, c1.y, c2.y, c3.y);
+    const rMaxY = Math.max(c0.y, c1.y, c2.y, c3.y);
+
+    let allMinX = Infinity, allMaxX = -Infinity, allMinY = Infinity, allMaxY = -Infinity;
+    for (let i = 0; i < rooms.length; i++) {
+        const r = rooms[i];
+        if (r.minX < allMinX) allMinX = r.minX;
+        if (r.maxX > allMaxX) allMaxX = r.maxX;
+        if (r.minY < allMinY) allMinY = r.minY;
+        if (r.maxY > allMaxY) allMaxY = r.maxY;
+    }
+
+    if (scope === 'outdoor') {
+        if (rMaxX <= allMinX || rMinX >= allMaxX || rMaxY <= allMinY || rMinY >= allMaxY) {
+            return { valid: true, reason: '' };
+        }
+    } else if (scope === 'indoor') {
+        if (rMinX < allMinX - 3 || rMaxX > allMaxX + 3 || rMinY < allMinY - 3 || rMaxY > allMaxY + 3) {
+            return { valid: false, reason: 'A belső padló csak zárt falakon belülre húzható!' };
+        }
+    }
 
     const inset = Math.min(2.5, rect.w * 0.1, rect.h * 0.1);
     const hw = Math.max(0.5, rect.w / 2 - inset);
@@ -413,7 +469,7 @@ function subtractOBBFromConvexPolys2D(polys, item) {
     return res;
 }
 
-// Egyszerű (akár konkáv) 2D poligon háromszögelése (Three.js független ear-clipping fallbackkel)
+// 2D poligon háromszögelése (Three.js nélkül is működő ear-clippinggel)
 function triangulateSimplePoly2DCore(poly) {
     if (!poly || poly.length < 3) return [];
     const pts = [];
@@ -532,8 +588,23 @@ function applyStairCutouts2D(polys, prevFp, hPx, slabThickness = 10) {
     return result;
 }
 
-// Aktuális 2D födém-poligonok (auto - kivágások + hozzáadások)
+// Aktuális 2D födém-poligonok (auto - kivágások + hozzáadások), geometria-cache-sel
 function computeEffectiveFloorPolygons2D(srcNodes, srcWalls, srcFurnitures, prevFp = null, hPx = 135, slabThickness = 10) {
+    let effKey = `${buildWallsGeometryKey(srcNodes, srcWalls)}|${Math.round(hPx)}|${slabThickness}|`;
+    (srcFurnitures || []).forEach(f => {
+        if (!f || (f.type !== 'floor_slab' && f.type !== 'floor_cutout')) return;
+        effKey += `${f.type}:${Math.round(f.x)},${Math.round(f.y)},${Math.round(f.w || 0)},${Math.round(f.h || 0)},${Math.round((f.angle || 0) * 100)};`;
+    });
+    if (prevFp && Array.isArray(prevFp.furnitures)) {
+        prevFp.furnitures.forEach(f => {
+            if (!f || (typeof isStairType === 'function' ? !isStairType(f.type) : f.type !== 'stairs')) return;
+            effKey += `st:${Math.round(f.x)},${Math.round(f.y)},${Math.round((f.angle || 0) * 100)},${JSON.stringify(f.stairSegments || [])};`;
+        });
+    }
+    if (_effectiveFloorCache.has(effKey)) {
+        return _effectiveFloorCache.get(effKey);
+    }
+
     const rooms = getEnclosedWallPolygons(srcNodes || [], srcWalls || []);
     let autoPolys = [];
     rooms.forEach(r => {
@@ -569,5 +640,10 @@ function computeEffectiveFloorPolygons2D(srcNodes, srcWalls, srcFurnitures, prev
         for (let i = 0; i < sub.length; i++) addedPolys.push(sub[i]);
     });
 
-    return { autoPolys, addedPolys, manualCutouts, addedSlabs };
+    const out = { autoPolys, addedPolys, manualCutouts, addedSlabs };
+    if (_effectiveFloorCache.size >= _ROOM_CACHE_LIMIT) {
+        _effectiveFloorCache.delete(_effectiveFloorCache.keys().next().value);
+    }
+    _effectiveFloorCache.set(effKey, out);
+    return out;
 }

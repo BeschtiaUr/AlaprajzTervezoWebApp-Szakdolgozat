@@ -89,26 +89,38 @@ function renderPlanLists() {
 }
 
 function renderMiniFloorplanSvg(floors) {
-    const f0 = Array.isArray(floors) && floors[0] ? floors[0] : null;
-    if (!f0 || !Array.isArray(f0.walls) || f0.walls.length === 0 || !Array.isArray(f0.nodes)) {
+    const f0 = Array.isArray(floors)
+        ? floors.find(fl => fl && Array.isArray(fl.walls) && fl.walls.length > 0 && Array.isArray(fl.nodes))
+        : null;
+    if (!f0) {
         return '<span class="preview-empty-label">Üres alaprajz</span>';
     }
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    f0.nodes.forEach(n => {
-        if (!n) return;
-        if (n.x < minX) minX = n.x;
-        if (n.x > maxX) maxX = n.x;
-        if (n.y < minY) minY = n.y;
-        if (n.y > maxY) maxY = n.y;
+    f0.walls.forEach(w => {
+        const n1 = f0.nodes[w.startNode];
+        const n2 = f0.nodes[w.endNode];
+        if (!n1 || !n2) return;
+        if (n1.x < minX) minX = n1.x;
+        if (n1.x > maxX) maxX = n1.x;
+        if (n1.y < minY) minY = n1.y;
+        if (n1.y > maxY) maxY = n1.y;
+        if (n2.x < minX) minX = n2.x;
+        if (n2.x > maxX) maxX = n2.x;
+        if (n2.y < minY) minY = n2.y;
+        if (n2.y > maxY) maxY = n2.y;
     });
-    if (!Number.isFinite(minX) || maxX - minX < 1 || maxY - minY < 1) {
+    if (!Number.isFinite(minX)) {
         return '<span class="preview-empty-label">Alaprajz</span>';
     }
     const pad = 40;
-    const vbX = minX - pad;
-    const vbY = minY - pad;
-    const vbW = (maxX - minX) + pad * 2;
-    const vbH = (maxY - minY) + pad * 2;
+    const spanX = Math.max(80, maxX - minX);
+    const spanY = Math.max(80, maxY - minY);
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const vbX = cx - spanX / 2 - pad;
+    const vbY = cy - spanY / 2 - pad;
+    const vbW = spanX + pad * 2;
+    const vbH = spanY + pad * 2;
     const lines = f0.walls.map(w => {
         const n1 = f0.nodes[w.startNode];
         const n2 = f0.nodes[w.endNode];
@@ -127,7 +139,9 @@ function createPlanCard(plan, isTrashCard) {
     const dateText = plan.updatedAt ? new Date(plan.updatedAt.toDate()).toLocaleDateString('hu-HU') : "Ismeretlen dátum";
     const displayName = plan.planName ? plan.planName : `Terv (${dateText})`;
     const floorCount = plan.floorPlans ? plan.floorPlans.length : 1;
-    const wallCount = (plan.floorPlans && plan.floorPlans[0] && plan.floorPlans[0].walls) ? plan.floorPlans[0].walls.length : 0;
+    const wallCount = Array.isArray(plan.floorPlans)
+        ? plan.floorPlans.reduce((sum, fl) => sum + ((fl && Array.isArray(fl.walls)) ? fl.walls.length : 0), 0)
+        : 0;
     const sharedCount = (!isTrashCard && Array.isArray(plan.sharedWith)) ? plan.sharedWith.length : 0;
 
     let metaLine = `Módosítva: ${dateText}`;
@@ -145,9 +159,9 @@ function createPlanCard(plan, isTrashCard) {
             <span class="floor-pill">${floorCount} szint · ${wallCount} fal</span>
         </div>
         <div class="plan-card-body">
-            <h3 class="plan-title">${displayName}</h3>
-            <input type="text" class="plan-rename-input" value="${displayName}" style="display: none;">
-            <p class="plan-date">${metaLine}</p>
+            <h3 class="plan-title"></h3>
+            <input type="text" class="plan-rename-input" style="display: none;">
+            <p class="plan-date"></p>
         </div>
         <div class="plan-card-actions"></div>
     `;
@@ -155,6 +169,10 @@ function createPlanCard(plan, isTrashCard) {
     const actionsDiv = card.querySelector('.plan-card-actions');
     const titleEl = card.querySelector('.plan-title');
     const renameInput = card.querySelector('.plan-rename-input');
+    const dateEl = card.querySelector('.plan-date');
+    if (titleEl) titleEl.textContent = displayName;
+    if (renameInput) renameInput.value = displayName;
+    if (dateEl) dateEl.textContent = metaLine;
 
     if (!isTrashCard) {
         const openBtn = document.createElement('button');

@@ -1,65 +1,7 @@
 rules_version = '2';
 
-// Adatmodell áttekintés
-//
-// Collection: users
-// Document ID: user UID (list denied; get allowed for authenticated users for friend presence)
-// Fields (NO email / PII):
-//   - uid: string (required, == document ID == request.auth.uid)
-//   - displayName: string (required, 1..80 chars)
-//   - color: string (required, 4..20 chars)
-//   - isOnline: bool (required)
-//   - lastSeen: timestamp (required)
-//   - lastSeenClientMs: number (required, > 0)
-//   - updatedAt: timestamp (required)
-//
-// Collection: emailIndex
-// Document ID: normalized lowercase email (list denied; get allowed only by exact email)
-// Fields:
-//   - uid: string (required, == request.auth.uid)
-//   - displayName: string (required, 1..80 chars)
-//   - email: string (required, == document ID == request.auth.token.email.lower())
-//   - color: string (required, 4..20 chars)
-//   - updatedAt: timestamp (required)
-//
-// Collection: friendships
-// Document ID: deterministic pairId = min(uidA, uidB) + "_" + max(uidA, uidB)
-// Fields:
-//   - users: list of 2 sorted UIDs (required, immutable)
-//   - requesterUid: string (required, immutable, in users)
-//   - recipientUid: string (required, immutable, in users, != requesterUid)
-//   - status: string (required, 'pending' | 'accepted'; transition pending -> accepted by recipientUid only)
-//   - userProfiles: map of 2 entries { [uid]: { name, email, color } }
-//   - createdAt: timestamp (required, immutable)
-//   - updatedAt: timestamp (required)
-//
-// Collection: floorplans
-// Document ID: auto-generated planId
-// Fields:
-//   - userId: string (required, immutable, == request.auth.uid on create) - owner UID
-//   - ownerName: string (optional, 1..80 chars)
-//   - planName: string (optional on legacy updates, required on create, 1..120 chars)
-//   - floorPlans: list (required on create, 1..20 floor objects)
-//   - currentFloor: number (required on create, 0..20)
-//   - wallHeight: number (optional on legacy, 40..400 px)
-//   - bgImageData: string | null (optional, <= 950000 chars)
-//   - bgOpacity: number (optional on legacy, 0..1)
-//   - isDeleted: bool (required on create)
-//   - deletedAt: timestamp | null (optional)
-//   - sharedWith: list of collaborator UIDs (optional, <= 30 entries)
-//   - sharedWithInfo: map { [uid]: { name, email, color, sharedAtMs } } (optional, <= 30 entries)
-//   - activeLobbyId: string | null (optional, 4..32 chars)
-//   - updatedAt: timestamp (required on create)
-//   - createdAt: timestamp (optional)
-//   - nodes, walls, windows, doors, furnitures: list (optional legacy fields)
-//
-// Collection: lobbies
-// Document ID: lobbyId (8-char invite code, e.g. AB12-CD34; listing denied)
-// Subcollections:
-//   - participants/{participantUid}
-//   - cursors/{participantUid} (valós idejű egérpozíció és név a 2D vásznon)
-//   - floors/{floorDocId}
-//   - floorLocks/{floorDocId}
+// Firestore biztonsági szabályok az alaprajztervező gyűjteményeihez:
+// users, emailIndex, friendships, floorplans és lobbies (participants, cursors, floors, floorLocks)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -321,7 +263,7 @@ service cloud.firestore {
 
     // Gyűjtemény-szabályok
 
-    // 0/a. Felhasználói jelenlét-profilok (PII-mentes, listázás tiltva)
+    // Felhasználói jelenlét-profilok (listázás tiltva, e-mail nélkül)
     match /users/{uid} {
       allow list: if false;
       allow get: if isAuthenticated();
@@ -329,7 +271,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 0/b. E-mail cím alapú ismerőskeresési index (listázás tiltva, csak pontos egyezés)
+    // E-mail alapú ismerőskeresési index (csak pontos egyezés)
     match /emailIndex/{emailKey} {
       allow list: if false;
       allow get: if isAuthenticated();
@@ -341,7 +283,7 @@ service cloud.firestore {
       allow delete: if isOwnEmailKey(emailKey) && resource.data.uid == request.auth.uid;
     }
 
-    // 0/c. Ismerősök és ismerősnek jelölések
+    // Ismerősök és ismerősnek jelölések
     match /friendships/{pairId} {
       allow read: if isAuthenticated() && request.auth.uid in resource.data.users;
 
@@ -366,7 +308,7 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && request.auth.uid in resource.data.users;
     }
 
-    // 1. Saját és megosztott alaprajzok (sharedWith jogosultságkezeléssel)
+    // Saját és megosztott alaprajzok (sharedWith jogosultságkezeléssel)
     match /floorplans/{planId} {
       // A list query-k statikus bizonyíthatósága miatt a sharedWith tagság önmagában jogosít olvasásra
       allow read: if isAuthenticated() &&
@@ -414,7 +356,7 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
 
-    // 2. Link alapú és megosztott közös szerkesztői lobbik
+    // Közös szerkesztői lobbik
     match /lobbies/{lobbyId} {
       // Listázás tiltva: csak a meghívó link/kód birtokában kérhető le egy adott lobbi
       allow list: if false;
@@ -435,7 +377,7 @@ service cloud.firestore {
 
       allow delete: if isAuthenticated() && resource.data.hostUid == request.auth.uid;
 
-      // 2/a. Lobbi résztvevők (PII-mentes jelenlét, csak saját dokumentum írható)
+      // Lobbi résztvevők (csak saját dokumentum írható)
       match /participants/{participantUid} {
         allow read: if isAuthenticated() && lobbyExists(lobbyId);
         allow create: if isOwner(participantUid) &&
@@ -448,7 +390,7 @@ service cloud.firestore {
                          (isOwner(participantUid) || getLobby(lobbyId).data.hostUid == request.auth.uid);
       }
 
-      // 2/b. Élő kurzor-jelenlét a 2D vásznon (csak saját kurzor írható)
+      // Élő kurzor-jelenlét a 2D vásznon (csak saját kurzor írható)
       match /cursors/{participantUid} {
         allow read: if isAuthenticated() && lobbyExists(lobbyId);
         allow create: if isOwner(participantUid) &&
@@ -461,7 +403,7 @@ service cloud.firestore {
                          (isOwner(participantUid) || getLobby(lobbyId).data.hostUid == request.auth.uid);
       }
 
-      // 2/c. Szintenkénti 2D adatszinkronizáció (monoton revízió + topológia-korlátok)
+      // Szintenkénti 2D adatszinkronizáció (növekvő revízióval)
       match /floors/{floorDocId} {
         allow read: if isAuthenticated() && lobbyExists(lobbyId);
         allow create: if isAuthenticated() &&
@@ -480,7 +422,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // 2/d. Determinisztikus elem-zárolási tábla (konfliktusvédelem)
+      // Elem-zárolási tábla a konfliktuskezeléshez
       match /floorLocks/{floorDocId} {
         allow read: if isAuthenticated() && lobbyExists(lobbyId);
         allow create: if isAuthenticated() &&

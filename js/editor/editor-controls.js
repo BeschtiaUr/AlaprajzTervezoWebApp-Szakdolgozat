@@ -1,9 +1,14 @@
-// Billentyűzet: törlés, forgatás és undo
+// Billentyűzet: törlés, forgatás, undo/redo, mentés, duplikálás, nézet visszaállítás
 window.addEventListener('keydown', (e) => {
+    if (window.AppStore && AppStore.state.navigation.activeScreen !== 'editor') return;
+
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
         if (e.key === 'Escape') document.activeElement.blur();
         return;
     }
+
+    const mod = e.ctrlKey || e.metaKey;
+    const key = (e.key || '').toLowerCase();
 
     if (e.key === 'Escape') {
         if (typeof isFloorEditMode !== 'undefined' && isFloorEditMode) {
@@ -14,6 +19,11 @@ window.addEventListener('keydown', (e) => {
             }
             return;
         }
+        if (fenceDrawStart) {
+            fenceDrawStart = null;
+            draw();
+            return;
+        }
         isDrawing = false;
         currentStartNode = null;
         cleanUpNodes();
@@ -21,10 +31,70 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (e.key === 'z' && (e.ctrlKey || e.metaKey)) {
+    if (mod && key === 's') {
+        e.preventDefault();
+        if (typeof saveFloorplan === 'function') saveFloorplan();
+        return;
+    }
+
+    if (mod && (key === 'y' || (key === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        if (typeof redo === 'function') redo();
+        updatePropertyPanelUI();
+        return;
+    }
+
+    if (mod && key === 'z') {
         e.preventDefault();
         undo();
         updatePropertyPanelUI();
+        return;
+    }
+
+    if (mod && key === 'd') {
+        e.preventDefault();
+        if (!selectedElement || selectedElement.type !== 'furniture' || !furnitures[selectedElement.index]) return;
+        if (window.RealtimeManager && !RealtimeManager.guardCollabEdit()) return;
+
+        const src = furnitures[selectedElement.index];
+        const copy = JSON.parse(JSON.stringify(src));
+        copy.x = (copy.x || 0) + 18;
+        copy.y = (copy.y || 0) + 18;
+
+        if (typeof isGroundZoneType === 'function' && isGroundZoneType(copy.type) && typeof validateGroundZonePlacement === 'function') {
+            const dims = getFurnitureDimensions(copy);
+            const scope = getGroundZoneScope(copy);
+            const check = validateGroundZonePlacement({ x: copy.x, y: copy.y, w: dims.w, h: dims.h, angle: copy.angle || 0 }, scope, nodes, walls);
+            if (!check.valid) {
+                copy.x = src.x;
+                copy.y = src.y;
+            }
+        }
+
+        if (window.RealtimeManager) copy.id = RealtimeManager.generateElementId('f');
+        else delete copy.id;
+
+        saveStateToHistory();
+        furnitures.push(copy);
+        const newIdx = furnitures.length - 1;
+        selectElementOnCanvas('furniture', newIdx);
+        if (window.RealtimeManager) RealtimeManager.syncAddFurniture(newIdx);
+        if (window.AppStore) AppStore.saveToLocalCache();
+        notify3DSceneChanged(true);
+        updateDataBar();
+        return;
+    }
+
+    if (e.key === 'Home' || (mod && e.key === '0')) {
+        e.preventDefault();
+        if (viewMode === '3d') {
+            if (window.Viewer3D && typeof Viewer3D.focusOnBuilding === 'function') {
+                Viewer3D.focusOnBuilding(false);
+            }
+        } else {
+            zoomFactor = 1.0;
+            if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
+        }
         return;
     }
 
@@ -184,6 +254,9 @@ if (clearBtn) {
         windows.length = 0;
         doors.length = 0;
         furnitures.length = 0;
+        isDrawing = false;
+        currentStartNode = null;
+        fenceDrawStart = null;
         clearElementSelection();
         draw();
         if (window.RealtimeManager) RealtimeManager.syncReplaceCurrentFloor();

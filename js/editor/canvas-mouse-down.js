@@ -45,7 +45,12 @@ canvas.addEventListener('mousedown', (e) => {
         return;
     }
 
-    // Pult-rátét, szőnyeg és talajzóna fölé engedjük az új elem lerakását
+    const activeFurnMeta = (currentTool === 'furniture' && selectedFurnitureType)
+        ? (FURNITURE_CATALOG[selectedFurnitureType] || {})
+        : null;
+    const isLinearFurnTool = !!(activeFurnMeta && activeFurnMeta.isLinearDraw);
+
+    // Pult-rátét, szőnyeg, talajzóna és vonalhúzásos kerítés fölé engedjük a lerakást
     let allowPlaceOverHovered = false;
     if (hoveredFurnitureIndex !== null && furnitures[hoveredFurnitureIndex]) {
         const hoveredFurn = furnitures[hoveredFurnitureIndex];
@@ -56,8 +61,10 @@ canvas.addEventListener('mousedown', (e) => {
             // Falak, ablakok és ajtók elsőbbséget élveznek az alattuk lévő padló-/födémlappal szemben
             allowPlaceOverHovered = true;
         } else if (currentTool === 'furniture' && selectedFurnitureType) {
-            const placingMeta = FURNITURE_CATALOG[selectedFurnitureType] || {};
-            if (placingMeta.countertopMount && hoveredFurn.type === 'kitchen_counter') {
+            const placingMeta = activeFurnMeta || {};
+            if (isLinearFurnTool && (fenceDrawStart !== null || hoveredFurn.type === selectedFurnitureType || hoveredMeta.isGroundZone || hoveredMeta.isFloorItem)) {
+                allowPlaceOverHovered = true;
+            } else if (placingMeta.countertopMount && hoveredFurn.type === 'kitchen_counter') {
                 allowPlaceOverHovered = true;
             } else if (hoveredMeta.isFloorItem && !placingMeta.isFloorItem && !placingMeta.isGroundZone) {
                 allowPlaceOverHovered = true;
@@ -67,7 +74,9 @@ canvas.addEventListener('mousedown', (e) => {
         }
     }
 
-    if (hoveredFurnitureIndex !== null && !allowPlaceOverHovered) {
+    const skipElementDragForLinearDraw = isLinearFurnTool && fenceDrawStart !== null;
+
+    if (hoveredFurnitureIndex !== null && !allowPlaceOverHovered && !skipElementDragForLinearDraw) {
         if (window.RealtimeManager && !RealtimeManager.tryBeginDragLock('furniture', hoveredFurnitureIndex)) {
             selectElementOnCanvas('furniture', hoveredFurnitureIndex);
             return;
@@ -80,7 +89,7 @@ canvas.addEventListener('mousedown', (e) => {
         selectElementOnCanvas('furniture', hoveredFurnitureIndex);
         return;
     }
-    if (hoveredWindowIndex !== null) {
+    if (hoveredWindowIndex !== null && !skipElementDragForLinearDraw) {
         if (window.RealtimeManager && !RealtimeManager.tryBeginDragLock('window', hoveredWindowIndex)) {
             selectElementOnCanvas('window', hoveredWindowIndex);
             return;
@@ -91,7 +100,7 @@ canvas.addEventListener('mousedown', (e) => {
         selectElementOnCanvas('window', hoveredWindowIndex);
         return;
     }
-    if (hoveredDoorIndex !== null) {
+    if (hoveredDoorIndex !== null && !skipElementDragForLinearDraw) {
         if (window.RealtimeManager && !RealtimeManager.tryBeginDragLock('door', hoveredDoorIndex)) {
             selectElementOnCanvas('door', hoveredDoorIndex);
             return;
@@ -155,6 +164,47 @@ canvas.addEventListener('mousedown', (e) => {
                 zoneDragValid = true;
                 zoneDragReason = '';
             }
+            draw();
+            return;
+        }
+
+        // Kerítés húzása a falrajzoláshoz hasonló láncolással
+        if (placingMeta.isLinearDraw) {
+            const pt = (typeof snapFencePoint === 'function')
+                ? snapFencePoint(clickPos, fenceDrawStart)
+                : { x: clickPos.x, y: clickPos.y };
+
+            if (!fenceDrawStart) {
+                clearElementSelection();
+                fenceDrawStart = { x: pt.x, y: pt.y };
+                draw();
+                return;
+            }
+
+            const dx = pt.x - fenceDrawStart.x;
+            const dy = pt.y - fenceDrawStart.y;
+            const len = Math.hypot(dx, dy);
+            if (len < 8) return;
+
+            saveStateToHistory();
+            const furnId = window.RealtimeManager ? RealtimeManager.generateElementId('f') : undefined;
+            furnitures.push({
+                ...(furnId ? { id: furnId } : {}),
+                type: selectedFurnitureType,
+                x: (fenceDrawStart.x + pt.x) / 2,
+                y: (fenceDrawStart.y + pt.y) / 2,
+                w: len,
+                h: placingMeta.h || 10,
+                angle: Math.atan2(dy, dx),
+                size: 100
+            });
+            const newIdx = furnitures.length - 1;
+            selectElementOnCanvas('furniture', newIdx);
+            if (window.RealtimeManager) RealtimeManager.syncAddFurniture(newIdx);
+            if (window.AppStore) AppStore.saveToLocalCache();
+            notify3DSceneChanged(true);
+            fenceDrawStart = { x: pt.x, y: pt.y };
+            updateDataBar();
             draw();
             return;
         }

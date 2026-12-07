@@ -1,6 +1,6 @@
 // Belső séta kamera mód, billentyűzet és egér vezérlés
 Object.assign(Viewer3D, {
-    resetWalkPosition() {
+    resetWalkPosition(skipRender = false) {
         if (!this.camera) return;
         const startFloor = currentFloor || 0;
         const fp = floorPlans[startFloor] || { nodes, walls, windows, doors, furnitures };
@@ -21,7 +21,7 @@ Object.assign(Viewer3D, {
         this.camera.rotation.set(this.walkState.pitch, this.walkState.yaw, 0);
 
         this.updateCameraModeUI();
-        if (this.renderer && this.scene) {
+        if (!skipRender && this.renderer && this.scene) {
             this.renderer.render(this.scene, this.camera);
         }
     },
@@ -221,7 +221,7 @@ Object.assign(Viewer3D, {
         const k = ws.keys;
         const floorStep = ws.floorStep || ((wallHeight || 135) + this.SLAB_THICKNESS);
 
-        // Billentyűzetes elfordulás (Q/E – kényelmes laptop érintőpadon is)
+        // Billentyűzetes elfordulás (Q/E, laptop érintőpadhoz is kényelmes)
         if (k['KeyQ'] || k['q']) ws.yaw += ws.turnSpeed * dt;
         if (k['KeyE'] || k['e']) ws.yaw -= ws.turnSpeed * dt;
 

@@ -26,7 +26,7 @@ Object.assign(Viewer3D, {
                         }
                         shape.closePath();
 
-                        // Alsó tartólap: [landY - 6.0, landY - 2.25] – nem fedi át a felső járófelületet
+                        // Alsó tartólap: [landY - 6.0, landY - 2.25] (külön a felső járólaptól)
                         const deckGeo = new THREE.ExtrudeGeometry(shape, { depth: baseThick, bevelEnabled: false });
                         const deckMesh = new THREE.Mesh(deckGeo, M.stairStringer);
                         deckMesh.rotation.x = -Math.PI / 2;
@@ -35,7 +35,7 @@ Object.assign(Viewer3D, {
                         deckMesh.receiveShadow = true;
                         group.add(deckMesh);
 
-                        // Felső járófelület: [landY - 2.2, landY] – külön réteg, nincs közös oldalfal vagy fedlap
+                        // Felső járófelület: [landY - 2.2, landY] (nincs Z-fighting)
                         const treadGeo = new THREE.ExtrudeGeometry(shape, { depth: treadThick, bevelEnabled: false });
                         const treadMesh = new THREE.Mesh(treadGeo, M.stairTread);
                         treadMesh.rotation.x = -Math.PI / 2;

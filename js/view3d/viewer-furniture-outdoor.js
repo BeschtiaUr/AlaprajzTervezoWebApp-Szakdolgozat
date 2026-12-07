@@ -192,20 +192,29 @@ Object.assign(Viewer3D, {
             case 'fence': {
                 const fenceH = 56;
                 const posts = Math.max(2, Math.round(w / 32) + 1);
-                // Függőleges oszlopok
+                const postBoxes = [];
                 for (let i = 0; i < posts; i++) {
                     const px = -hw + (i / (posts - 1)) * w;
-                    this.addBoxBottom(group, 4.2, fenceH, 4.2, M.woodDark, px, 0, 0);
+                    postBoxes.push({ w: 4.2, h: fenceH, d: 4.2, x: px, bottomY: 0, z: 0 });
                 }
-                // 2 vízszintes tartóléc
-                this.addBoxBottom(group, w, 2.8, 2.2, M.fenceWood, 0, fenceH * 0.28, 0);
-                this.addBoxBottom(group, w, 2.8, 2.2, M.fenceWood, 0, fenceH * 0.76, 0);
-                // Függőleges kerítéslécek (picket)
+
+                const slatBoxes = [
+                    { w, h: 2.8, d: 2.2, x: 0, bottomY: fenceH * 0.28, z: 0 },
+                    { w, h: 2.8, d: 2.2, x: 0, bottomY: fenceH * 0.76, z: 0 }
+                ];
                 const picketStep = 7.5;
-                const picketCount = Math.max(3, Math.floor(w / picketStep));
+                const picketCount = Math.max(1, Math.floor(w / picketStep));
                 for (let i = 0; i < picketCount; i++) {
                     const px = -hw + ((i + 0.5) / picketCount) * w;
-                    this.addBoxBottom(group, 4.6, fenceH - 4, 1.6, M.fenceWood, px, 2, 1.4);
+                    slatBoxes.push({ w: 4.6, h: fenceH - 4, d: 1.6, x: px, bottomY: 2, z: 1.4 });
+                }
+
+                if (typeof this.addMergedBoxesBottom === 'function') {
+                    this.addMergedBoxesBottom(group, postBoxes, M.woodDark, true, true);
+                    this.addMergedBoxesBottom(group, slatBoxes, M.fenceWood, true, true);
+                } else {
+                    postBoxes.forEach(b => this.addBoxBottom(group, b.w, b.h, b.d, M.woodDark, b.x, b.bottomY, b.z));
+                    slatBoxes.forEach(b => this.addBoxBottom(group, b.w, b.h, b.d, M.fenceWood, b.x, b.bottomY, b.z));
                 }
                 approxHeight = fenceH;
                 break;

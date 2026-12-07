@@ -11,7 +11,7 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
 - Bekapcsolható építészeti fal-méretvonalak és külső összméretek (`Méretezés: Be / Ki`).
 - **Padló nézet**: külön 2D nézet, amely megmutatja a szint aktuális, tényleges födémterületét, és lehetővé teszi padlórészek hozzáadását (`+`) vagy kivágását (`−`, pl. lépcsőházhoz) a szint falainak megtartásával.
 - Háttérkép (tervrajz) feltöltése és áttetszőségének állítása, valamint alsó szint halvány áttűnése (ghost underlay) és saroktapadás felsőbb emeletek rajzolásához.
-- 20 lépéses visszavonás (`Ctrl+Z`), pan és zoom vezérlés, sötét/világos téma, reszponzív felület (laptop, tablet, mobil töréspontokkal).
+- 20 lépéses visszavonás és ismétlés (`Ctrl+Z` / `Ctrl+Y`), elem duplikálás (`Ctrl+D`), gyors felhőmentés (`Ctrl+S`), pan/zoom és nézet-középre igazítás (`Home` / `Ctrl+0`), sötét/világos téma, reszponzív felület (laptop, tablet, mobil töréspontokkal).
 
 ### Bútorok, lépcsők, padlóminták és kültér
 - Öt kategória: **Nappali**, **Konyha**, **Háló**, **Egyéb**, **Kültér**.

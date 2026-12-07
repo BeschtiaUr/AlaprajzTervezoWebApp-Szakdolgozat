@@ -10,7 +10,7 @@ Object.assign(Viewer3D, {
                 obj.remove(child);
             }
         }
-        if (obj.geometry) {
+        if (obj.geometry && !(obj.geometry.userData && obj.geometry.userData.shared)) {
             obj.geometry.dispose();
         }
         if (obj.material) {
@@ -29,20 +29,98 @@ Object.assign(Viewer3D, {
     scheduleRebuild() {
         if (this._rebuildPending) return;
         this._rebuildPending = true;
-        requestAnimationFrame(() => {
+        this._rebuildRafId = requestAnimationFrame(() => {
             this._rebuildPending = false;
+            this._rebuildRafId = null;
             if (viewMode === '3d' || viewMode === 'split') {
                 this.rebuild3DScene();
             }
         });
     },
 
-    // Geometriai segédfüggvények
+    // Geometriai segédfüggvények (megosztott egység-geometriákkal)
     addBoxBottom(parent, w, h, d, material, x = 0, bottomY = 0, z = 0, castShadow = true, receiveShadow = true) {
         if (w <= 0.05 || h <= 0.05 || d <= 0.05) return null;
-        const geo = new THREE.BoxGeometry(w, h, d);
-        const mesh = new THREE.Mesh(geo, material);
+        if (!this._unitBoxGeo) {
+            this._unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+            this._unitBoxGeo.userData = { shared: true };
+        }
+        const mesh = new THREE.Mesh(this._unitBoxGeo, material);
+        if (mesh.scale && typeof mesh.scale.set === 'function') {
+            mesh.scale.set(w, h, d);
+        } else {
+            mesh.geometry = new THREE.BoxGeometry(w, h, d);
+        }
         mesh.position.set(x, bottomY + h / 2, z);
+        mesh.castShadow = castShadow;
+        mesh.receiveShadow = receiveShadow;
+        parent.add(mesh);
+        return mesh;
+    },
+
+    // Több azonos anyagú doboz összevonása egyetlen BufferGeometry meshbe
+    addMergedBoxesBottom(parent, boxes, material, castShadow = true, receiveShadow = true) {
+        if (!boxes || boxes.length === 0) return null;
+        if (typeof THREE.BufferGeometry !== 'function' || typeof THREE.BufferAttribute !== 'function') {
+            boxes.forEach(b => this.addBoxBottom(parent, b.w, b.h, b.d, material, b.x, b.bottomY, b.z, castShadow, receiveShadow));
+            return null;
+        }
+
+        const valid = boxes.filter(b => b.w > 0.05 && b.h > 0.05 && b.d > 0.05);
+        if (valid.length === 0) return null;
+
+        const vertCount = valid.length * 24;
+        const idxCount = valid.length * 36;
+        const pos = new Float32Array(vertCount * 3);
+        const norm = new Float32Array(vertCount * 3);
+        const uv = new Float32Array(vertCount * 2);
+        const indices = vertCount > 65535 ? new Uint32Array(idxCount) : new Uint16Array(idxCount);
+
+        let vp = 0, vn = 0, vu = 0, ip = 0, vBase = 0;
+        const pushFace = (p0, p1, p2, p3, nx, ny, nz) => {
+            pos[vp++] = p0[0]; pos[vp++] = p0[1]; pos[vp++] = p0[2];
+            pos[vp++] = p1[0]; pos[vp++] = p1[1]; pos[vp++] = p1[2];
+            pos[vp++] = p2[0]; pos[vp++] = p2[1]; pos[vp++] = p2[2];
+            pos[vp++] = p3[0]; pos[vp++] = p3[1]; pos[vp++] = p3[2];
+            for (let k = 0; k < 4; k++) {
+                norm[vn++] = nx; norm[vn++] = ny; norm[vn++] = nz;
+            }
+            uv[vu++] = 0; uv[vu++] = 0;
+            uv[vu++] = 1; uv[vu++] = 0;
+            uv[vu++] = 1; uv[vu++] = 1;
+            uv[vu++] = 0; uv[vu++] = 1;
+            indices[ip++] = vBase;
+            indices[ip++] = vBase + 1;
+            indices[ip++] = vBase + 2;
+            indices[ip++] = vBase;
+            indices[ip++] = vBase + 2;
+            indices[ip++] = vBase + 3;
+            vBase += 4;
+        };
+
+        for (let i = 0; i < valid.length; i++) {
+            const b = valid[i];
+            const x0 = b.x - b.w / 2, x1 = b.x + b.w / 2;
+            const y0 = b.bottomY, y1 = b.bottomY + b.h;
+            const z0 = b.z - b.d / 2, z1 = b.z + b.d / 2;
+
+            pushFace([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 1, 0, 0);
+            pushFace([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], -1, 0, 0);
+            pushFace([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], 0, 1, 0);
+            pushFace([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], 0, -1, 0);
+            pushFace([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0, 0, 1);
+            pushFace([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0, 0, -1);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        if (typeof geo.setIndex === 'function') {
+            geo.setIndex(new THREE.BufferAttribute(indices, 1));
+        }
+
+        const mesh = new THREE.Mesh(geo, material);
         mesh.castShadow = castShadow;
         mesh.receiveShadow = receiveShadow;
         parent.add(mesh);
@@ -51,8 +129,24 @@ Object.assign(Viewer3D, {
 
     addCylBottom(parent, rTop, rBot, h, segs, material, x = 0, bottomY = 0, z = 0, castShadow = true, receiveShadow = true) {
         if (h <= 0.05) return null;
-        const geo = new THREE.CylinderGeometry(rTop, rBot, h, segs);
-        const mesh = new THREE.Mesh(geo, material);
+        let mesh;
+        if (Math.abs(rTop - rBot) < 1e-4) {
+            if (!this._unitCylGeos) this._unitCylGeos = {};
+            if (!this._unitCylGeos[segs]) {
+                const g = new THREE.CylinderGeometry(1, 1, 1, segs);
+                g.userData = { shared: true };
+                this._unitCylGeos[segs] = g;
+            }
+            mesh = new THREE.Mesh(this._unitCylGeos[segs], material);
+            if (mesh.scale && typeof mesh.scale.set === 'function') {
+                mesh.scale.set(rTop, h, rTop);
+            } else {
+                mesh.geometry = new THREE.CylinderGeometry(rTop, rBot, h, segs);
+            }
+        } else {
+            const geo = new THREE.CylinderGeometry(rTop, rBot, h, segs);
+            mesh = new THREE.Mesh(geo, material);
+        }
         mesh.position.set(x, bottomY + h / 2, z);
         mesh.castShadow = castShadow;
         mesh.receiveShadow = receiveShadow;
@@ -98,186 +192,33 @@ Object.assign(Viewer3D, {
         return result;
     },
 
-    // 2D konvex poligon előjeles területe (Canvas Y-lefelé rendszerben)
+    // Közös 2D poligon-kivágó és trianguláló segédfüggvények (js/core/room-enclosure.js)
     polygonSignedArea2D(poly) {
-        if (!poly || poly.length < 3) return 0;
-        let a2 = 0;
-        for (let i = 0; i < poly.length; i++) {
-            const p1 = poly[i];
-            const p2 = poly[(i + 1) % poly.length];
-            a2 += p1.x * p2.y - p2.x * p1.y;
-        }
-        return a2 * 0.5;
+        return typeof floorPolySignedArea2D === 'function' ? floorPolySignedArea2D(poly) : 0;
     },
 
-    // Sutherland-Hodgman félsík-vágás konvex poligonra
     clipConvexPolyAxis(poly, axis, val, keepLess) {
-        if (!poly || poly.length < 3) return [];
-        const inside = (p) => keepLess ? (p[axis] <= val + 1e-6) : (p[axis] >= val - 1e-6);
-        const out = [];
-        for (let i = 0; i < poly.length; i++) {
-            const curr = poly[i];
-            const prev = poly[(i + poly.length - 1) % poly.length];
-            const currIn = inside(curr);
-            const prevIn = inside(prev);
-            const intersect = () => {
-                const d = curr[axis] - prev[axis];
-                const t = Math.abs(d) > 1e-9 ? (val - prev[axis]) / d : 0;
-                return {
-                    x: axis === 'x' ? val : prev.x + t * (curr.x - prev.x),
-                    y: axis === 'y' ? val : prev.y + t * (curr.y - prev.y)
-                };
-            };
-            if (currIn) {
-                if (!prevIn) out.push(intersect());
-                out.push({ x: curr.x, y: curr.y });
-            } else if (prevIn) {
-                out.push(intersect());
-            }
-        }
-        return out.length >= 3 ? out : [];
+        return typeof clipConvexPolyAxis2D === 'function' ? clipConvexPolyAxis2D(poly, axis, val, keepLess) : [];
     },
 
-    // Konvex 2D poligonból kivon egy tengelypárhuzamos téglalapot (0..4 konvex részpoligon)
     subtractRectFromConvexPoly(poly, rect) {
-        if (!poly || poly.length < 3) return [];
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        for (let i = 0; i < poly.length; i++) {
-            const p = poly[i];
-            if (p.x < minX) minX = p.x;
-            if (p.x > maxX) maxX = p.x;
-            if (p.y < minY) minY = p.y;
-            if (p.y > maxY) maxY = p.y;
-        }
-        if (rect.x1 <= minX + 0.5 || rect.x0 >= maxX - 0.5 ||
-            rect.y1 <= minY + 0.5 || rect.y0 >= maxY - 0.5) {
-            return [poly];
-        }
-
-        const parts = [];
-        const pushIfValid = (p) => {
-            if (p && p.length >= 3 && Math.abs(this.polygonSignedArea2D(p)) > 2) {
-                parts.push(p);
-            }
-        };
-
-        // Bal és jobb sáv
-        pushIfValid(this.clipConvexPolyAxis(poly, 'x', rect.x0, true));
-        pushIfValid(this.clipConvexPolyAxis(poly, 'x', rect.x1, false));
-
-        // Középső sáv (x0..x1), abból felső (y <= y0) és alsó (y >= y1)
-        const midX = this.clipConvexPolyAxis(this.clipConvexPolyAxis(poly, 'x', rect.x0, false), 'x', rect.x1, true);
-        if (midX.length >= 3) {
-            pushIfValid(this.clipConvexPolyAxis(midX, 'y', rect.y0, true));
-            pushIfValid(this.clipConvexPolyAxis(midX, 'y', rect.y1, false));
-        }
-        return parts;
+        return typeof subtractRectFromConvexPoly2D === 'function' ? subtractRectFromConvexPoly2D(poly, rect) : [poly];
     },
 
     subtractRectFromConvexPolys(polys, rect) {
-        const res = [];
-        for (let i = 0; i < polys.length; i++) {
-            const sub = this.subtractRectFromConvexPoly(polys[i], rect);
-            for (let j = 0; j < sub.length; j++) res.push(sub[j]);
-        }
-        return res;
+        return typeof subtractRectFromConvexPolys2D === 'function' ? subtractRectFromConvexPolys2D(polys, rect) : (polys || []);
     },
 
-    // Tetszőleges szögben elforgatott téglalap (OBB) 4 világkoordinátás sarokpontja
     getOBBWorldPoly(item) {
-        const dims = (typeof getFurnitureDimensions === 'function')
-            ? getFurnitureDimensions(item)
-            : { w: item.w || 100, h: item.h || 100 };
-        const hw = Math.max(2, dims.w / 2);
-        const hh = Math.max(2, dims.h / 2);
-        const ang = item.angle || 0;
-        const c = Math.cos(ang), s = Math.sin(ang);
-        const toW = (lx, ly) => ({
-            x: item.x + lx * c - ly * s,
-            y: item.y + lx * s + ly * c
-        });
-        return [toW(-hw, -hh), toW(hw, -hh), toW(hw, hh), toW(-hw, hh)];
+        return typeof getOBBWorldPoly2D === 'function' ? getOBBWorldPoly2D(item) : [];
     },
 
-    // Tetszőleges szögű téglalap (OBB) egzakt kivonása konvex poligonokból
     subtractOBBFromConvexPolys(polys, item) {
-        if (!polys || polys.length === 0 || !item) return polys || [];
-        const dims = (typeof getFurnitureDimensions === 'function')
-            ? getFurnitureDimensions(item)
-            : { w: item.w || 100, h: item.h || 100 };
-        const hw = Math.max(2, dims.w / 2);
-        const hh = Math.max(2, dims.h / 2);
-        const ang = item.angle || 0;
-
-        // Gyors tengelypárhuzamos eset (0° / 90° / 180° / 270°)
-        if (Math.abs(Math.sin(2 * ang)) < 1e-4) {
-            const swapped = Math.abs(Math.sin(ang)) > 0.7;
-            const rx = swapped ? hh : hw;
-            const ry = swapped ? hw : hh;
-            return this.subtractRectFromConvexPolys(polys, {
-                x0: item.x - rx,
-                x1: item.x + rx,
-                y0: item.y - ry,
-                y1: item.y + ry
-            });
-        }
-
-        // Általános forgatott eset: lokális térbe forgatás -> téglalap kivonás -> visszaforgatás
-        const c = Math.cos(ang), s = Math.sin(ang);
-        const toLocal = (p) => {
-            const dx = p.x - item.x, dy = p.y - item.y;
-            return { x: dx * c + dy * s, y: -dx * s + dy * c };
-        };
-        const toWorld = (p) => ({
-            x: item.x + p.x * c - p.y * s,
-            y: item.y + p.x * s + p.y * c
-        });
-        const localHole = { x0: -hw, x1: hw, y0: -hh, y1: hh };
-        const res = [];
-        for (let i = 0; i < polys.length; i++) {
-            const localPoly = polys[i].map(toLocal);
-            const subLocal = this.subtractRectFromConvexPoly(localPoly, localHole);
-            for (let j = 0; j < subLocal.length; j++) {
-                res.push(subLocal[j].map(toWorld));
-            }
-        }
-        return res;
+        return typeof subtractOBBFromConvexPolys2D === 'function' ? subtractOBBFromConvexPolys2D(polys, item) : (polys || []);
     },
 
-    // Egyszerű (akár konkáv) 2D poligon háromszögelése konvex darabokra (Earcut / THREE.ShapeUtils)
     triangulateSimplePoly2D(poly) {
-        if (!poly || poly.length < 3) return [];
-        const pts = [];
-        for (let i = 0; i < poly.length; i++) {
-            const p = poly[i];
-            const prev = pts[pts.length - 1];
-            if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.25) {
-                pts.push({ x: p.x, y: p.y });
-            }
-        }
-        if (pts.length > 2 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) <= 0.25) {
-            pts.pop();
-        }
-        if (pts.length < 3) return [];
-
-        if (pts.length === 3) {
-            return Math.abs(this.polygonSignedArea2D(pts)) > 2 ? [pts] : [];
-        }
-
-        if (typeof THREE !== 'undefined' && THREE.ShapeUtils && typeof THREE.ShapeUtils.triangulateShape === 'function') {
-            const vec2s = pts.map(p => new THREE.Vector2(p.x, p.y));
-            const faces = THREE.ShapeUtils.triangulateShape(vec2s, []);
-            const tris = [];
-            for (let i = 0; i < faces.length; i++) {
-                const [a, b, c] = faces[i];
-                const tri = [pts[a], pts[b], pts[c]];
-                if (Math.abs(this.polygonSignedArea2D(tri)) > 1.5) {
-                    tris.push(tri);
-                }
-            }
-            if (tris.length > 0) return tris;
-        }
-        return [pts];
+        return typeof triangulateSimplePoly2DCore === 'function' ? triangulateSimplePoly2DCore(poly) : [poly];
     },
 
     // Konvex 2D poligonokból 3D födém mesh (világkoordinátás UV-val)

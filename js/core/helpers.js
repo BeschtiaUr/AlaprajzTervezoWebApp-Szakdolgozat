@@ -164,19 +164,52 @@ function hitTestWallEndpointHandle(worldX, worldY) {
     return null;
 }
 
-// Memento állapotmentés + Böngésző Cache szinkronizáció
-function saveStateToHistory() {
-    const stateCopy = {
+function buildHistorySnapshot() {
+    return {
         nodes: JSON.parse(JSON.stringify(nodes)),
         walls: JSON.parse(JSON.stringify(walls)),
         windows: JSON.parse(JSON.stringify(windows)),
         doors: JSON.parse(JSON.stringify(doors)),
         furnitures: JSON.parse(JSON.stringify(furnitures))
     };
-    historyStack.push(stateCopy);
-    if (historyStack.length > 20) historyStack.shift();
+}
 
-    // Automatikus helyi mentés a böngésző memóriájába
+function applyHistorySnapshot(snap) {
+    nodes.length = 0; nodes.push(...snap.nodes);
+    walls.length = 0; walls.push(...snap.walls);
+    windows.length = 0; windows.push(...snap.windows);
+    doors.length = 0; doors.push(...snap.doors);
+    furnitures.length = 0; furnitures.push(...snap.furnitures);
+
+    isDrawing = false;
+    currentStartNode = null;
+    maybeDraggingWallIndex = null;
+    draggedWallIndex = null;
+    draggedWallEndpoint = null;
+    hoveredWallHandle = null;
+    draggedFurnitureIndex = null;
+    draggedWindowIndex = null;
+    draggedDoorIndex = null;
+    fenceDrawStart = null;
+
+    cleanUpNodes();
+    draw();
+    if (window.AppStore) AppStore.saveToLocalCache();
+    if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+        RealtimeManager.syncReplaceCurrentFloor();
+    }
+    notify3DSceneChanged(true);
+    if (typeof updateDataBar === "function") updateDataBar();
+}
+
+// Előzmény mentése és helyi cache frissítés
+function saveStateToHistory() {
+    historyStack.push(buildHistorySnapshot());
+    if (historyStack.length > 20) historyStack.shift();
+    if (typeof redoStack !== 'undefined' && Array.isArray(redoStack)) {
+        redoStack.length = 0;
+    }
+
     setTimeout(() => {
         if (window.AppStore) AppStore.saveToLocalCache();
     }, 0);
@@ -192,32 +225,28 @@ function undo() {
             return;
         }
     }
-    const lastState = historyStack.pop();
-
-    nodes.length = 0; nodes.push(...lastState.nodes);
-    walls.length = 0; walls.push(...lastState.walls);
-    windows.length = 0; windows.push(...lastState.windows);
-    doors.length = 0; doors.push(...lastState.doors);
-    furnitures.length = 0; furnitures.push(...lastState.furnitures);
-
-    isDrawing = false;
-    currentStartNode = null;
-    maybeDraggingWallIndex = null;
-    draggedWallIndex = null;
-    draggedWallEndpoint = null;
-    hoveredWallHandle = null;
-    draggedFurnitureIndex = null;
-    draggedWindowIndex = null;
-    draggedDoorIndex = null;
-
-    cleanUpNodes();
-    draw();
-    if (window.AppStore) AppStore.saveToLocalCache();
-    if (window.RealtimeManager && RealtimeManager.isInLobby()) {
-        RealtimeManager.syncReplaceCurrentFloor();
+    if (typeof redoStack !== 'undefined' && Array.isArray(redoStack)) {
+        redoStack.push(buildHistorySnapshot());
+        if (redoStack.length > 20) redoStack.shift();
     }
-    notify3DSceneChanged();
-    if (typeof updateDataBar === "function") updateDataBar();
+    const lastState = historyStack.pop();
+    applyHistorySnapshot(lastState);
+}
+
+function redo() {
+    if (typeof redoStack === 'undefined' || !Array.isArray(redoStack) || redoStack.length === 0) return;
+    if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+        if (!RealtimeManager.guardCollabEdit()) return;
+        const activeRemote = RealtimeManager.hasAnyRemoteLockOnFloor(currentFloor);
+        if (activeRemote) {
+            RealtimeManager.showToast(`Az ismétlés nem végezhető el, amíg ${activeRemote.name} egy elemet szerkeszt ezen a szinten!`);
+            return;
+        }
+    }
+    historyStack.push(buildHistorySnapshot());
+    if (historyStack.length > 20) historyStack.shift();
+    const nextState = redoStack.pop();
+    applyHistorySnapshot(nextState);
 }
 
 function switchFloor(targetIndex) {
@@ -236,12 +265,13 @@ function switchFloor(targetIndex) {
         doors: JSON.parse(JSON.stringify(doors)),
         furnitures: JSON.parse(JSON.stringify(furnitures)),
         floorPattern: curFloorPattern,
-        historyStack: [...historyStack]
+        historyStack: [...historyStack],
+        redoStack: (typeof redoStack !== 'undefined' && Array.isArray(redoStack)) ? [...redoStack] : []
     };
 
     while (targetIndex >= floorPlans.length) {
         floorPlans.push({
-            nodes: [], walls: [], windows: [], doors: [], furnitures: [], floorPattern: 'smooth', historyStack: []
+            nodes: [], walls: [], windows: [], doors: [], furnitures: [], floorPattern: 'smooth', historyStack: [], redoStack: []
         });
     }
 
@@ -253,7 +283,11 @@ function switchFloor(targetIndex) {
     windows.length = 0; windows.push(...data.windows);
     doors.length = 0; doors.push(...data.doors);
     furnitures.length = 0; furnitures.push(...data.furnitures);
-    historyStack.length = 0; historyStack.push(...data.historyStack);
+    historyStack.length = 0; historyStack.push(...(data.historyStack || []));
+    if (typeof redoStack !== 'undefined' && Array.isArray(redoStack)) {
+        redoStack.length = 0;
+        redoStack.push(...(data.redoStack || []));
+    }
 
     isDrawing = false;
     currentStartNode = null;
@@ -261,6 +295,7 @@ function switchFloor(targetIndex) {
     draggedWallIndex = null;
     draggedWallEndpoint = null;
     hoveredWallHandle = null;
+    fenceDrawStart = null;
     cleanUpNodes();
 
     if (window.RealtimeManager && RealtimeManager.isInLobby()) {
@@ -270,8 +305,14 @@ function switchFloor(targetIndex) {
 
     updateFloorIndicator();
     if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
-    draw();
+    if (viewMode !== '3d') {
+        draw();
+    }
     if (window.AppStore) AppStore.saveToLocalCache();
+    if (is3DViewVisible() && window.Viewer3D && typeof Viewer3D.switchWalkFloorFast === 'function' &&
+        Viewer3D.switchWalkFloorFast(currentFloor)) {
+        return;
+    }
     notify3DSceneChanged(true);
 }
 
@@ -318,6 +359,7 @@ function getFurnitureDefaultColor(type) {
         tv_unit: '#8e6e53',
         coffee_table: '#d2b48c',
         bookshelf: '#a07855',
+        fireplace: '#8d7b6d',
         rug: '#dfd3c3',
         table: '#ecf0f1',
         kitchen_counter: '#d5dbdf',
@@ -373,4 +415,92 @@ function getGroundZoneScope(fOrType) {
         return FLOOR_PATTERNS[pat].scope;
     }
     return 'indoor';
+}
+
+// Meglévő kerítésszakaszok két végpontjának összegyűjtése
+function getFenceEndpoints() {
+    const pts = [];
+    if (typeof furnitures === 'undefined' || !Array.isArray(furnitures)) return pts;
+    for (let i = 0; i < furnitures.length; i++) {
+        const f = furnitures[i];
+        if (!f || f.type !== 'fence') continue;
+        const dims = (typeof getFurnitureDimensions === 'function')
+            ? getFurnitureDimensions(f)
+            : { w: f.w || 120, h: f.h || 10 };
+        const hw = dims.w / 2;
+        const ang = f.angle || 0;
+        const c = Math.cos(ang);
+        const s = Math.sin(ang);
+        pts.push({ x: f.x - hw * c, y: f.y - hw * s });
+        pts.push({ x: f.x + hw * c, y: f.y + hw * s });
+    }
+    return pts;
+}
+
+// Kerítés végpont tapadása más kerítésekhez, falcsomópontokhoz és 90°-os irányhoz
+function snapFencePoint(rawPos, startPt = null) {
+    if (!rawPos) return { x: 0, y: 0, snapped: false, alignX: null, alignY: null };
+    let tx = rawPos.x;
+    let ty = rawPos.y;
+    let lockX = false;
+    let lockY = false;
+
+    if (startPt && typeof isNinetyDegreeMode !== 'undefined' && isNinetyDegreeMode) {
+        const p90 = applyNinetyDegrees(startPt.x, startPt.y, tx, ty);
+        lockY = Math.abs(p90.y - startPt.y) < 0.001 && Math.abs(p90.x - startPt.x) >= 0.001;
+        lockX = !lockY;
+        tx = p90.x;
+        ty = p90.y;
+    }
+
+    const targets = [];
+    if (typeof nodes !== 'undefined' && Array.isArray(nodes)) {
+        for (let i = 0; i < nodes.length; i++) {
+            if (nodes[i]) targets.push(nodes[i]);
+        }
+    }
+    const fencePts = getFenceEndpoints();
+    for (let i = 0; i < fencePts.length; i++) {
+        targets.push(fencePts[i]);
+    }
+
+    const snapRadius = (typeof SNAP_DISTANCE !== 'undefined') ? SNAP_DISTANCE : 14;
+    let bestDirect = null;
+    let bestDirectDist = snapRadius;
+    let alignX = null;
+    let bestDx = 6;
+    let alignY = null;
+    let bestDy = 6;
+
+    for (let i = 0; i < targets.length; i++) {
+        const p = targets[i];
+        if (startPt && Math.hypot(p.x - startPt.x, p.y - startPt.y) < 1) continue;
+
+        const d = Math.hypot(p.x - tx, p.y - ty);
+        if (d <= bestDirectDist) {
+            bestDirectDist = d;
+            bestDirect = p;
+        }
+        if (!lockX) {
+            const dx = Math.abs(p.x - tx);
+            if (dx <= bestDx && Math.abs(p.y - ty) > 10) {
+                bestDx = dx;
+                alignX = p;
+            }
+        }
+        if (!lockY) {
+            const dy = Math.abs(p.y - ty);
+            if (dy <= bestDy && Math.abs(p.x - tx) > 10) {
+                bestDy = dy;
+                alignY = p;
+            }
+        }
+    }
+
+    if (bestDirect) {
+        return { x: bestDirect.x, y: bestDirect.y, snapped: true, alignX: null, alignY: null };
+    }
+    if (alignX) tx = alignX.x;
+    if (alignY) ty = alignY.y;
+    return { x: tx, y: ty, snapped: false, alignX, alignY };
 }

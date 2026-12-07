@@ -138,6 +138,54 @@ Object.assign(Viewer3D, {
                 break;
             }
 
+            case 'fireplace': {
+                approxHeight = 112;
+                const hearthH = 5.5;
+                const bodyH = 48;
+                const mantelH = 4.5;
+                const pillarW = Math.max(7, w * 0.22);
+                const innerW = Math.max(12, w - pillarW * 2);
+                const backT = Math.max(5, d * 0.28);
+                const fireOpenH = bodyH - 12;
+
+                // Alsó kő talapzat (elöl kis peremmel)
+                this.addBoxBottom(group, w + 4, hearthH, d + 4, M.fireplaceMantel, 0, 0, 1.5);
+
+                // Két oldalsó oszlop, hátfal és felső áthidaló
+                this.addBoxBottom(group, pillarW, bodyH, d, M.fireplaceStone, -hw + pillarW / 2, hearthH, 0);
+                this.addBoxBottom(group, pillarW, bodyH, d, M.fireplaceStone, hw - pillarW / 2, hearthH, 0);
+                this.addBoxBottom(group, innerW, bodyH, backT, M.fireplaceStone, 0, hearthH, -hd + backT / 2);
+                this.addBoxBottom(group, innerW, bodyH - fireOpenH, d - backT, M.fireplaceStone, 0, hearthH + fireOpenH, backT / 2);
+
+                // Sötét belső tűztér-burkolat
+                this.addBoxBottom(group, innerW - 1, fireOpenH - 0.5, 1.2, M.darkMetal, 0, hearthH + 0.5, -hd + backT + 0.6, false, true);
+                this.addBoxBottom(group, innerW - 1, 1.2, d - backT - 2, M.darkMetal, 0, hearthH + 0.2, backT / 2, false, true);
+
+                // Kandallópárkány és felfelé futó kéménykürtő
+                const mantelY = hearthH + bodyH;
+                this.addBoxBottom(group, w + 6, mantelH, d + 4, M.fireplaceMantel, 0, mantelY, 1.2);
+                const chimneyY = mantelY + mantelH;
+                const chimneyH = 54;
+                this.addBoxBottom(group, w * 0.66, chimneyH, d * 0.72, M.fireplaceStone, 0, chimneyY, -d * 0.12);
+
+                // Tűzifa hasábok, parázs és rétegzett 3D láng
+                const fireY = hearthH + 1.4;
+                const fireZ = backT * 0.35;
+                const logLen = Math.min(innerW * 0.72, 24);
+                const log1 = this.addCylBottom(group, 1.8, 2.0, logLen, 8, M.woodDark, -1, fireY + 1.4, fireZ, false, false);
+                if (log1) { log1.rotation.z = Math.PI / 2; log1.rotation.y = 0.28; }
+                const log2 = this.addCylBottom(group, 1.7, 1.9, logLen * 0.9, 8, M.woodDark, 1, fireY + 2.4, fireZ + 0.5, false, false);
+                if (log2) { log2.rotation.z = Math.PI / 2; log2.rotation.y = -0.35; }
+
+                this.addBoxBottom(group, Math.max(8, innerW * 0.55), 1.6, Math.max(5, (d - backT) * 0.45), M.emberGlow, 0, fireY, fireZ, false, false);
+                const flameR = Math.max(2.4, Math.min(5.2, innerW * 0.16));
+                this.addCylBottom(group, 0.3, flameR, 12, 7, M.fireOrange, 0, fireY + 2, fireZ, false, false);
+                this.addCylBottom(group, 0.2, flameR * 0.72, 9.5, 7, M.fireOrange, -flameR * 0.85, fireY + 1.8, fireZ + 0.6, false, false);
+                this.addCylBottom(group, 0.2, flameR * 0.72, 9.0, 7, M.fireOrange, flameR * 0.85, fireY + 1.8, fireZ - 0.5, false, false);
+                this.addCylBottom(group, 0.2, flameR * 0.52, 7.5, 6, M.fireYellow, 0, fireY + 2.5, fireZ + 0.5, false, false);
+                break;
+            }
+
             case 'rug': {
                 approxHeight = 2.4;
                 // Padló- és talajzónák fölött biztonságos távolságban, hogy ne Z-fightoljon
