@@ -79,7 +79,7 @@ function computeConvexHull2D(points) {
 }
 
 // Egységes parametrikus lépcső-geometria (tetszőleges számú és tetszőleges szögű töréssel)
-// Lokális koordinátarendszerben (a lépcső (f.x, f.y) és f.angle köré) számol minden 2D/3D/DXF/Walk szegmenst.
+// Lokális koordinátákban számol a lépcső középpontja és szöge körül
 function computeParametricStairGeometry(fOrSegments) {
     const segSpecs = Array.isArray(fOrSegments)
         ? fOrSegments
@@ -152,7 +152,7 @@ function computeParametricStairGeometry(fOrSegments) {
                     { x: nextStartX + u1x * (landDepth * 0.5), y: nextStartY + u1y * (landDepth * 0.5) }
                 );
             } else {
-                // Tetszőleges szögű törés (-149° .. +149°): közös csukló-pihenő, amely mindkét karhoz pontosan illeszkedik
+                // Tetszőleges szögű törés (-149° .. +149°): csukló-pihenő a két kar között
                 const pivotDist1 = Math.max(prevHalfW, halfW) * (absTurn > 10 ? 1.05 : 0.3);
                 const pivotDist2 = Math.max(prevHalfW, halfW) * (absTurn > 10 ? 1.05 : 0.3);
 

@@ -8,14 +8,16 @@ Object.assign(Viewer3D, {
         // Teljes törlés
         this.disposeObject3D(this.buildingGroup);
 
-        // Aktuális szint szinkronizálása a floorPlans tömbbe
+        // Aktuális szint szinkronizálása a floorPlans tömbbe (padlóminta megőrzésével, historyStack nélkül)
+        const curPat = (floorPlans[currentFloor] && floorPlans[currentFloor].floorPattern) || 'smooth';
         floorPlans[currentFloor] = {
             nodes: JSON.parse(JSON.stringify(nodes)),
             walls: JSON.parse(JSON.stringify(walls)),
             windows: JSON.parse(JSON.stringify(windows)),
             doors: JSON.parse(JSON.stringify(doors)),
             furnitures: JSON.parse(JSON.stringify(furnitures)),
-            historyStack: [...historyStack]
+            floorPattern: curPat,
+            historyStack: []
         };
 
         const hPx = wallHeight || 135;
@@ -105,37 +107,7 @@ Object.assign(Viewer3D, {
             totalHeight: Math.max(1, highestActiveFloor) * floorStep
         };
 
-        // Alaplemez a teljes terv alatt (stabil világkoordinátákon, így szerkesztéskor nem ugrik a modell)
-        const plateCenterX = hasContent ? ((minAllX + maxAllX) / 2 - this.WORLD_ORIGIN_X) : 0;
-        const plateCenterZ = hasContent ? ((minAllY + maxAllY) / 2 - this.WORLD_ORIGIN_Y) : 0;
-        const plateW = hasContent ? Math.max(600, (maxAllX - minAllX) + 180) : 1000;
-        const plateD = hasContent ? Math.max(500, (maxAllY - minAllY) + 180) : 700;
-
-        const baseFloorPattern = (floorPlans[0] && floorPlans[0].floorPattern) || 'smooth';
-        let basePlateMat = this.materials.basePlate;
-        if (baseFloorPattern && baseFloorPattern !== 'smooth') {
-            const topMat = this.createTiledFloorMaterial(baseFloorPattern, plateW, plateD);
-            basePlateMat = [
-                this.materials.basePlate, this.materials.basePlate,
-                topMat, this.materials.basePlate,
-                this.materials.basePlate, this.materials.basePlate
-            ];
-        }
-
-        this.addBoxBottom(
-            this.buildingGroup,
-            plateW,
-            slabThickness,
-            plateD,
-            basePlateMat,
-            plateCenterX,
-            0,
-            plateCenterZ,
-            false,
-            true
-        );
-
-        // Szintek feldolgozása
+        // Szintek feldolgozása (valódi zárt poligon-födém vagy kézzel rajzolt Talaj / Födém lapok)
         floorsToRender.forEach(({ fp, idx }) => {
             if (!fp) return;
 
@@ -144,126 +116,181 @@ Object.assign(Viewer3D, {
                 ? true
                 : (showAllFloors3D ? idx === currentFloor : true);
 
-            // Emeleti födémlemez / plafon (ha van fentebbi szint tartalommal, lépcsőház-nyílások kivágásával)
-            if (idx > 0 && floorHasContent(fp)) {
-                let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-                let maxWallT = 24;
-                const prevFp = floorPlans[idx - 1];
-                const collectBoundsFromFloor = (fObj) => {
-                    if (!fObj) return;
-                    if (fObj.nodes) {
-                        fObj.nodes.forEach(n => {
-                            if (n.x < minX) minX = n.x;
-                            if (n.x > maxX) maxX = n.x;
-                            if (n.y < minY) minY = n.y;
-                            if (n.y > maxY) maxY = n.y;
-                        });
-                    }
-                    if (fObj.walls) {
-                        fObj.walls.forEach(w => {
-                            const t = w.thickness || 20;
-                            if (t > maxWallT) maxWallT = t;
-                        });
-                    }
-                };
-                collectBoundsFromFloor(fp);
-                // Belső nézetben az alsó szint teljes alapterülete fölé húzzuk a plafont, ha van felsőbb szint
-                if (this.cameraMode === 'walk') {
-                    collectBoundsFromFloor(prevFp);
+            // Kézi padló-hozzáadások (+) és kivágások (-) gyűjtése
+            const addedSlabs = [];
+            const manualCutouts = [];
+            if (Array.isArray(fp.furnitures)) {
+                fp.furnitures.forEach((f, fIdx) => {
+                    if (!f) return;
+                    if (f.type === 'floor_slab') addedSlabs.push({ item: f, index: fIdx });
+                    else if (f.type === 'floor_cutout') manualCutouts.push({ item: f, index: fIdx });
+                });
+            }
+
+            const bottomSlabMat = (idx > 0 && this.cameraMode === 'walk')
+                ? this.materials.ceilingSlab
+                : (idx === 0 ? this.materials.basePlate : this.materials.floorSlab);
+            const sideSlabMat = idx === 0 ? this.materials.basePlate : this.materials.floorSlab;
+
+            const tileSizes = {
+                parquet: 90, herringbone: 85, tile: 80, checker: 80,
+                marble: 110, concrete: 110, paving: 75, grass: 95,
+                soil: 85, gravel: 75, sand: 90, water: 100
+            };
+
+            const applyManualCutouts = (polys) => {
+                let res = polys;
+                for (let ci = 0; ci < manualCutouts.length; ci++) {
+                    res = this.subtractOBBFromConvexPolys(res, manualCutouts[ci].item);
                 }
+                return res;
+            };
 
-                if (minX < maxX && minY < maxY) {
-                    const pad = maxWallT / 2 + 1;
-                    let slabRects = [{
-                        x0: minX - pad,
-                        x1: maxX + pad,
-                        y0: minY - pad,
-                        y1: maxY + pad
-                    }];
+            // Automatikus alap-födém a zárt falpoligonokból
+            if (floorHasContent(fp)) {
+                const prevFp = idx > 0 ? floorPlans[idx - 1] : null;
+                let { roomPolys, wallFootPolys } = this.collectFloorPolygonsFromWalls(fp);
 
-                    // Lépcsőház-nyílások pontos, szegmensenkénti kivágása az alsó szint lépcsői felett
-                    if (prevFp && Array.isArray(prevFp.furnitures)) {
-                        prevFp.furnitures.forEach(f => {
-                            const isStair = (typeof isStairType === 'function') ? isStairType(f && f.type) : (f && f.type === 'stairs');
-                            if (!f || !isStair) return;
-                            const geom = (typeof computeParametricStairGeometry === 'function')
-                                ? computeParametricStairGeometry(f)
-                                : null;
-                            if (!geom) return;
-                            const ang = f.angle || 0;
-                            const cosA = Math.cos(ang);
-                            const sinA = Math.sin(ang);
-                            const toWorld = (lx, ly) => ({
-                                x: f.x + lx * cosA - ly * sinA,
-                                y: f.y + lx * sinA + ly * cosA
-                            });
-                            const cutPolyBox = (pts) => {
-                                if (!pts || pts.length === 0) return;
-                                const wPts = pts.map(p => toWorld(p.x, p.y));
-                                const hole = {
-                                    x0: Math.min(...wPts.map(c => c.x)) - 2,
-                                    x1: Math.max(...wPts.map(c => c.x)) + 2,
-                                    y0: Math.min(...wPts.map(c => c.y)) - 2,
-                                    y1: Math.max(...wPts.map(c => c.y)) + 2
-                                };
-                                slabRects = this.subtractRects2D(slabRects, hole);
-                            };
-
-                            // Pihenők kivágása
-                            geom.landings.forEach(la => cutPolyBox(la.poly));
-
-                            // Emelkedő karok kivágása (ferde karoknál több részdobozra bontva a pontos illeszkedésért)
-                            geom.flights.forEach(fl => {
-                                const worldDir = ang + fl.dirAngle;
-                                const isDiagonal = Math.abs(Math.sin(2 * worldDir)) > 0.12;
-                                const subCount = isDiagonal ? Math.max(2, Math.min(6, Math.round(fl.length / 35))) : 1;
-                                const hw = fl.width / 2;
-                                for (let si = 0; si < subCount; si++) {
-                                    const d0 = (si / subCount) * fl.length;
-                                    const d1 = ((si + 1) / subCount) * fl.length;
-                                    const ax = fl.startX + fl.ux * d0, ay = fl.startY + fl.uy * d0;
-                                    const bx = fl.startX + fl.ux * d1, by = fl.startY + fl.uy * d1;
-                                    cutPolyBox([
-                                        { x: ax - fl.px * hw, y: ay - fl.py * hw },
-                                        { x: bx - fl.px * hw, y: by - fl.py * hw },
-                                        { x: bx + fl.px * hw, y: by + fl.py * hw },
-                                        { x: ax + fl.px * hw, y: ay + fl.py * hw }
-                                    ]);
-                                }
-                            });
-                        });
-                    }
-
-                    const bottomMat = (this.cameraMode === 'walk') ? this.materials.ceilingSlab : this.materials.floorSlab;
-                    const upperFloorPattern = (fp && fp.floorPattern) || 'smooth';
-                    slabRects.forEach(r => {
-                        const rw = r.x1 - r.x0;
-                        const rd = r.y1 - r.y0;
-                        if (rw < 1 || rd < 1) return;
-                        let slabMat = bottomMat;
-                        if (upperFloorPattern && upperFloorPattern !== 'smooth') {
-                            const topMat = this.createTiledFloorMaterial(upperFloorPattern, rw, rd);
-                            slabMat = [
-                                this.materials.floorSlab, this.materials.floorSlab,
-                                topMat, bottomMat,
-                                this.materials.floorSlab, this.materials.floorSlab
-                            ];
-                        }
-                        this.addBoxBottom(
+                // Belső séta módban az alsó szint zárt szobái fölé is kerül plafon
+                if (idx > 0 && this.cameraMode === 'walk' && prevFp && floorHasContent(prevFp)) {
+                    const prevData = this.collectFloorPolygonsFromWalls(prevFp);
+                    if (prevData.roomPolys.length > 0) {
+                        let prevCeilingPolys = this.applyStairCutoutsToPolys(prevData.roomPolys, prevFp, hPx, slabThickness);
+                        prevCeilingPolys = applyManualCutouts(prevCeilingPolys);
+                        this.buildConvexPolysSlabMesh(
                             this.buildingGroup,
-                            rw,
-                            slabThickness,
-                            rd,
-                            slabMat,
-                            (r.x0 + r.x1) / 2 - this.WORLD_ORIGIN_X,
-                            floorElevation - slabThickness,
-                            (r.y0 + r.y1) / 2 - this.WORLD_ORIGIN_Y,
-                            false,
+                            prevCeilingPolys,
+                            floorElevation - slabThickness - 0.12,
+                            Math.max(1, slabThickness - 0.24),
+                            this.materials.floorSlab,
+                            this.materials.ceilingSlab,
+                            this.materials.floorSlab,
+                            90,
                             true
                         );
-                    });
+                    }
+                }
+
+                // Lépcsőház-nyílások fejtér-tudatos kivágása + manuális födémkivágások (-) levonása
+                if (idx > 0 && prevFp) {
+                    roomPolys = this.applyStairCutoutsToPolys(roomPolys, prevFp, hPx, slabThickness);
+                    wallFootPolys = this.applyStairCutoutsToPolys(wallFootPolys, prevFp, hPx, slabThickness);
+                }
+                if (manualCutouts.length > 0) {
+                    roomPolys = applyManualCutouts(roomPolys);
+                    wallFootPolys = applyManualCutouts(wallFootPolys);
+                }
+
+                const floorPattern = (fp && fp.floorPattern) || 'smooth';
+                const tileSz = tileSizes[floorPattern] || 90;
+                const topSlabMat = (floorPattern && floorPattern !== 'smooth')
+                    ? this.createTiledFloorMaterial(floorPattern, tileSz, tileSz)
+                    : (idx === 0 ? this.materials.basePlate : this.materials.floorSlab);
+
+                const slabCastsShadow = (idx > 0);
+                if (roomPolys.length > 0) {
+                    this.buildConvexPolysSlabMesh(
+                        this.buildingGroup,
+                        roomPolys,
+                        floorElevation - slabThickness,
+                        slabThickness,
+                        topSlabMat,
+                        bottomSlabMat,
+                        sideSlabMat,
+                        tileSz,
+                        slabCastsShadow
+                    );
+                }
+
+                // Falak alatti perem-támasz (finoman vékonyítva a belső helyiség-padlóhoz képest, Z-fighting nélkül)
+                if (wallFootPolys.length > 0) {
+                    const wallTrim = roomPolys.length > 0 ? 0.08 : 0;
+                    this.buildConvexPolysSlabMesh(
+                        this.buildingGroup,
+                        wallFootPolys,
+                        floorElevation - slabThickness + wallTrim * 0.5,
+                        Math.max(0.5, slabThickness - wallTrim),
+                        sideSlabMat,
+                        bottomSlabMat,
+                        sideSlabMat,
+                        tileSz,
+                        slabCastsShadow
+                    );
                 }
             }
+
+            // Hozzáadott manuális padlólapok (+) építése
+            addedSlabs.forEach(({ item: f, index: fIdx }, mIdx) => {
+                let slabPolys = [this.getOBBWorldPoly(f)];
+                if (manualCutouts.length > 0) {
+                    slabPolys = applyManualCutouts(slabPolys);
+                }
+                const pat = (typeof getGroundZonePattern === 'function')
+                    ? getGroundZonePattern(f)
+                    : 'smooth';
+                const tileSz = tileSizes[pat] || 90;
+                const topMat = (pat && pat !== 'smooth')
+                    ? this.createTiledFloorMaterial(pat, tileSz, tileSz)
+                    : (idx === 0 ? this.materials.basePlate : this.materials.floorSlab);
+
+                // Finom magassági rétegezés Z-fighting ellen az automatikus födémhez és más lapokhoz képest
+                const zLift = 0.06 + (mIdx % 8) * 0.025;
+                if (slabPolys.length > 0) {
+                    this.buildConvexPolysSlabMesh(
+                        this.buildingGroup,
+                        slabPolys,
+                        floorElevation - slabThickness,
+                        slabThickness + zLift,
+                        topMat,
+                        bottomSlabMat,
+                        sideSlabMat,
+                        tileSz,
+                        idx > 0
+                    );
+                }
+
+                const isSlabSelected = (idx === currentFloor) &&
+                    selectedElement &&
+                    selectedElement.type === 'furniture' &&
+                    selectedElement.index === fIdx;
+                if (isSlabSelected) {
+                    const dims = (typeof getFurnitureDimensions === 'function')
+                        ? getFurnitureDimensions(f)
+                        : { w: f.w || 200, h: f.h || 160 };
+                    const selGroup = new THREE.Group();
+                    selGroup.position.set(f.x - this.WORLD_ORIGIN_X, floorElevation - slabThickness, f.y - this.WORLD_ORIGIN_Y);
+                    selGroup.rotation.y = -(f.angle || 0);
+                    const tmpBox = new THREE.BoxGeometry(Math.max(4, dims.w) + 2, slabThickness + 1.5, Math.max(4, dims.h) + 2);
+                    const selGeo = new THREE.EdgesGeometry(tmpBox);
+                    tmpBox.dispose();
+                    const selLines = new THREE.LineSegments(selGeo, this.materials.selectionHighlight);
+                    selLines.position.set(0, slabThickness / 2, 0);
+                    selGroup.add(selLines);
+                    this.buildingGroup.add(selGroup);
+                }
+            });
+
+            // Kijelölt kivágás (-) 3D keretjelzése
+            manualCutouts.forEach(({ item: f, index: fIdx }) => {
+                const isCutSelected = (idx === currentFloor) &&
+                    selectedElement &&
+                    selectedElement.type === 'furniture' &&
+                    selectedElement.index === fIdx;
+                if (!isCutSelected) return;
+                const dims = (typeof getFurnitureDimensions === 'function')
+                    ? getFurnitureDimensions(f)
+                    : { w: f.w || 100, h: f.h || 140 };
+                const selGroup = new THREE.Group();
+                selGroup.position.set(f.x - this.WORLD_ORIGIN_X, floorElevation - slabThickness, f.y - this.WORLD_ORIGIN_Y);
+                selGroup.rotation.y = -(f.angle || 0);
+                const tmpBox = new THREE.BoxGeometry(Math.max(4, dims.w), slabThickness + 2, Math.max(4, dims.h));
+                const selGeo = new THREE.EdgesGeometry(tmpBox);
+                tmpBox.dispose();
+                const selLines = new THREE.LineSegments(selGeo, this.materials.selectionHighlight);
+                selLines.position.set(0, slabThickness / 2, 0);
+                selGroup.add(selLines);
+                this.buildingGroup.add(selGroup);
+            });
 
             // Csomóponti illesztőhengerek (résmentes sarkok, a fal színével/textúrájával)
             if (fp.walls && fp.nodes) {
@@ -313,17 +340,47 @@ Object.assign(Viewer3D, {
                 });
             }
 
-            // Térbeli 3D bútormodellek beillesztése a 2D szimbólumok helyére
+            // 3D bútorok elhelyezése (födém-módosítók nélkül)
             if (fp.furnitures && fp.furnitures.length > 0) {
                 fp.furnitures.forEach((f, fIdx) => {
+                    if (!f || f.type === 'floor_slab' || f.type === 'floor_cutout') return;
                     const isFurnSelected = (idx === currentFloor) &&
                         selectedElement &&
                         selectedElement.type === 'furniture' &&
                         selectedElement.index === fIdx;
-                    this.createFurniture3D(f, floorElevation, isFurnSelected, fp, floorStep);
+                    const meta = (typeof FURNITURE_CATALOG !== 'undefined' && FURNITURE_CATALOG[f.type]) || {};
+                    const itemElev = (idx === 0 && meta.category === 'outdoor')
+                        ? 0
+                        : floorElevation;
+                    this.createFurniture3D(f, itemElev, isFurnSelected, fp, floorStep);
                 });
             }
         });
+
+        // Napfény árnyék-kamerájának dinamikus igazítása az épület tényleges méretéhez és középpontjához
+        if (this.dirLight && this._lastBounds && this._lastBounds.hasContent) {
+            const b = this._lastBounds;
+            const cx = (b.minX + b.maxX) / 2 - this.WORLD_ORIGIN_X;
+            const cz = (b.minY + b.maxY) / 2 - this.WORLD_ORIGIN_Y;
+            const span = Math.max(b.maxX - b.minX, b.maxY - b.minY, b.totalHeight || 300);
+            const halfExt = Math.max(700, span * 0.78);
+            const cam = this.dirLight.shadow && this.dirLight.shadow.camera;
+            if (cam) {
+                cam.left = -halfExt;
+                cam.right = halfExt;
+                cam.top = halfExt;
+                cam.bottom = -halfExt;
+                cam.near = 50;
+                cam.far = Math.max(3200, halfExt * 4);
+                cam.updateProjectionMatrix();
+            }
+            const sunDist = Math.max(950, halfExt * 1.15);
+            this.dirLight.position.set(cx + sunDist * 0.55, sunDist, cz + sunDist * 0.65);
+            if (this.dirLight.target) {
+                this.dirLight.target.position.set(cx, 0, cz);
+                this.dirLight.target.updateMatrixWorld();
+            }
+        }
 
         // Többszintes séta mód ütközéshálójának és lépcsőzónáinak frissítése
         this.buildAllWalkNavigationData(floorsToRender, floorStep);
@@ -351,6 +408,56 @@ Object.assign(Viewer3D, {
         if (this.renderer && this.scene && this.camera) {
             this.renderer.render(this.scene, this.camera);
         }
+    },
+
+    // Zárt helyiség-poligonok és fal alatti támasz-poligonok összegyűjtése az automatikus 3D födémhez
+    collectFloorPolygonsFromWalls(fp) {
+        const roomPolys = [];
+        const wallFootPolys = [];
+        if (!fp || !Array.isArray(fp.nodes) || !Array.isArray(fp.walls) || fp.walls.length === 0) {
+            return { roomPolys, wallFootPolys };
+        }
+
+        if (typeof getEnclosedWallPolygons === 'function') {
+            const rooms = getEnclosedWallPolygons(fp.nodes, fp.walls);
+            rooms.forEach(r => {
+                const tris = this.triangulateSimplePoly2D(r.poly);
+                for (let i = 0; i < tris.length; i++) roomPolys.push(tris[i]);
+            });
+        }
+
+        // Minden fal alá fél-falvastagságnyi támasz (így a külső falak nem lógnak le a födém széléről)
+        fp.walls.forEach(w => {
+            if (!w) return;
+            const n1 = fp.nodes[w.startNode];
+            const n2 = fp.nodes[w.endNode];
+            if (!n1 || !n2) return;
+            const dx = n2.x - n1.x;
+            const dy = n2.y - n1.y;
+            const len = Math.hypot(dx, dy);
+            if (len < 1) return;
+            const ux = dx / len, uy = dy / len;
+            const nx = -uy, ny = ux;
+            const ht = (w.thickness || 20) * 0.5 + 0.5;
+            const ax = n1.x - ux * ht, ay = n1.y - uy * ht;
+            const bx = n2.x + ux * ht, by = n2.y + uy * ht;
+            wallFootPolys.push([
+                { x: ax - nx * ht, y: ay - ny * ht },
+                { x: bx - nx * ht, y: by - ny * ht },
+                { x: bx + nx * ht, y: by + ny * ht },
+                { x: ax + nx * ht, y: ay + ny * ht }
+            ]);
+        });
+
+        return { roomPolys, wallFootPolys };
+    },
+
+    // Fejtér-tudatos lépcsőház-nyílás kivágása a közös 2D/3D motorral (100%-ban azonos a Padló nézettel)
+    applyStairCutoutsToPolys(polys, prevFp, hPx, slabThickness) {
+        if (typeof applyStairCutouts2D === 'function') {
+            return applyStairCutouts2D(polys, prevFp, hPx, slabThickness);
+        }
+        return polys || [];
     },
 
     // Animációs ciklus (3D és osztott nézetben aktív)

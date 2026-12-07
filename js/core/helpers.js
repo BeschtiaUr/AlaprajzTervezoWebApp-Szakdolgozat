@@ -95,6 +95,75 @@ function applyNinetyDegrees(startX, startY, currentX, currentY) {
     }
 }
 
+// Egyetlen kijelölt fal két végpontjához tartozó nyújtó nyíl-fogantyúk kiszámítása
+function getSelectedWallHandles() {
+    if (typeof isDrawing !== 'undefined' && isDrawing) return [];
+    if (!selectedElement || selectedElement.type !== 'wall' || selectedElement.index === null) return [];
+    if (Array.isArray(selectedWallIndices) && selectedWallIndices.length > 1) return [];
+
+    const wallIdx = selectedElement.index;
+    const w = walls[wallIdx];
+    if (!w) return [];
+    const n1 = nodes[w.startNode];
+    const n2 = nodes[w.endNode];
+    if (!n1 || !n2) return [];
+
+    const dx = n2.x - n1.x;
+    const dy = n2.y - n1.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 4) return [];
+
+    const ux = dx / len;
+    const uy = dy / len;
+    const invZ = 1 / Math.max(0.25, zoomFactor || 1);
+    const handleOff = 22 * invZ;
+
+    return [
+        {
+            wallIndex: wallIdx,
+            end: 'start',
+            nodeIndex: w.startNode,
+            fixedNodeIndex: w.endNode,
+            nodeX: n1.x,
+            nodeY: n1.y,
+            x: n1.x - ux * handleOff,
+            y: n1.y - uy * handleOff,
+            dirX: -ux,
+            dirY: -uy,
+            axisX: ux,
+            axisY: uy
+        },
+        {
+            wallIndex: wallIdx,
+            end: 'end',
+            nodeIndex: w.endNode,
+            fixedNodeIndex: w.startNode,
+            nodeX: n2.x,
+            nodeY: n2.y,
+            x: n2.x + ux * handleOff,
+            y: n2.y + uy * handleOff,
+            dirX: ux,
+            dirY: uy,
+            axisX: ux,
+            axisY: uy
+        }
+    ];
+}
+
+function hitTestWallEndpointHandle(worldX, worldY) {
+    const handles = getSelectedWallHandles();
+    if (handles.length === 0) return null;
+    const invZ = 1 / Math.max(0.25, zoomFactor || 1);
+    const hitRadius = 13 * invZ;
+    for (let i = 0; i < handles.length; i++) {
+        const h = handles[i];
+        if (Math.hypot(worldX - h.x, worldY - h.y) <= hitRadius) {
+            return h;
+        }
+    }
+    return null;
+}
+
 // Memento állapotmentés + Böngésző Cache szinkronizáció
 function saveStateToHistory() {
     const stateCopy = {
@@ -135,6 +204,8 @@ function undo() {
     currentStartNode = null;
     maybeDraggingWallIndex = null;
     draggedWallIndex = null;
+    draggedWallEndpoint = null;
+    hoveredWallHandle = null;
     draggedFurnitureIndex = null;
     draggedWindowIndex = null;
     draggedDoorIndex = null;
@@ -188,6 +259,8 @@ function switchFloor(targetIndex) {
     currentStartNode = null;
     hoveredWallIndex = null;
     draggedWallIndex = null;
+    draggedWallEndpoint = null;
+    hoveredWallHandle = null;
     cleanUpNodes();
 
     if (window.RealtimeManager && RealtimeManager.isInLobby()) {
@@ -226,6 +299,59 @@ function isGroundZoneType(type) {
     if (!type || typeof FURNITURE_CATALOG === 'undefined') return false;
     const meta = FURNITURE_CATALOG[type];
     return !!(meta && meta.isGroundZone);
+}
+
+function isFloorSlabType(typeOrObj) {
+    const type = (typeOrObj && typeof typeOrObj === 'object') ? typeOrObj.type : typeOrObj;
+    return type === 'floor_slab';
+}
+
+function isFloorCutoutType(typeOrObj) {
+    const type = (typeOrObj && typeof typeOrObj === 'object') ? typeOrObj.type : typeOrObj;
+    return type === 'floor_cutout';
+}
+
+function getFurnitureDefaultColor(type) {
+    const defaults = {
+        sofa: '#d9483b',
+        armchair: '#e67e22',
+        tv_unit: '#8e6e53',
+        coffee_table: '#d2b48c',
+        bookshelf: '#a07855',
+        rug: '#dfd3c3',
+        table: '#ecf0f1',
+        kitchen_counter: '#d5dbdf',
+        kitchen_sink: '#cbd5e1',
+        cooktop: '#1e293b',
+        stove: '#dfe6e9',
+        fridge: '#f5f6fa',
+        bed: '#f1c40f',
+        wardrobe: '#a07855',
+        nightstand: '#c89d7c',
+        bathtub: '#ffffff',
+        toilet: '#ffffff',
+        desk: '#dba829',
+        plant: '#c06c47',
+        stairs: '#c99c6b',
+        stairs_l_right: '#c99c6b',
+        stairs_l_left: '#c99c6b',
+        stairs_u: '#c99c6b',
+        swing: '#8c5832',
+        sandbox: '#a67549',
+        bench: '#8c5832',
+        fence: '#9c734e',
+        grill: '#2d3436'
+    };
+    return defaults[type] || '#c89d7c';
+}
+
+function darkenHexColor(hex, factor = 0.8) {
+    if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return '#7f8c8d';
+    const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+    const r = clamp(parseInt(hex.slice(1, 3), 16) * factor);
+    const g = clamp(parseInt(hex.slice(3, 5), 16) * factor);
+    const b = clamp(parseInt(hex.slice(5, 7), 16) * factor);
+    return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
 function getGroundZonePattern(fOrType) {

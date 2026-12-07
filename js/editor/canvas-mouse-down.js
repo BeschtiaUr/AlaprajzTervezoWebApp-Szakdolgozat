@@ -16,13 +16,44 @@ canvas.addEventListener('mousedown', (e) => {
 
     let clickPos = getMousePos(e);
 
-    // Ha pult-rátétet (mosogató/főzőlap) teszünk le konyhapultra, bármilyen elemet szőnyegre/talajzónára,
-    // vagy falat/nyílászárót rajzolunk padló-/talajzóna fölé, engedjük a lerakást/széthúzást az alatta lévő zóna megfogása helyett
+    const inFloorView = !!(typeof isFloorEditMode !== 'undefined' && isFloorEditMode);
+
+    // Kijelölt fal végpont-nyújtó nyíl megfogása (Padló nézetben inaktív)
+    const hitWallHandle = (!inFloorView && typeof hitTestWallEndpointHandle === 'function')
+        ? hitTestWallEndpointHandle(clickPos.x, clickPos.y)
+        : null;
+    if (hitWallHandle) {
+        if (window.RealtimeManager && !RealtimeManager.tryBeginDragLock('wall', hitWallHandle.wallIndex)) {
+            selectElementOnCanvas('wall', hitWallHandle.wallIndex);
+            return;
+        }
+        saveStateToHistory();
+        draggedWallEndpoint = {
+            wallIndex: hitWallHandle.wallIndex,
+            end: hitWallHandle.end,
+            nodeIndex: hitWallHandle.nodeIndex,
+            fixedNodeIndex: hitWallHandle.fixedNodeIndex,
+            origAxisX: hitWallHandle.axisX,
+            origAxisY: hitWallHandle.axisY,
+            grabOffsetX: clickPos.x - hitWallHandle.nodeX,
+            grabOffsetY: clickPos.y - hitWallHandle.nodeY
+        };
+        hoveredWallHandle = hitWallHandle;
+        lastMousePos = { x: clickPos.x, y: clickPos.y };
+        canvas.style.cursor = 'grabbing';
+        draw();
+        return;
+    }
+
+    // Pult-rátét, szőnyeg és talajzóna fölé engedjük az új elem lerakását
     let allowPlaceOverHovered = false;
     if (hoveredFurnitureIndex !== null && furnitures[hoveredFurnitureIndex]) {
         const hoveredFurn = furnitures[hoveredFurnitureIndex];
         const hoveredMeta = FURNITURE_CATALOG[hoveredFurn.type] || {};
         if (hoveredMeta.isGroundZone && (currentTool === 'walls' || currentTool === 'windows' || currentTool === 'doors')) {
+            allowPlaceOverHovered = true;
+        } else if (hoveredMeta.isGroundZone && (hoveredWindowIndex !== null || hoveredDoorIndex !== null || hoveredWallIndex !== null)) {
+            // Falak, ablakok és ajtók elsőbbséget élveznek az alattuk lévő padló-/födémlappal szemben
             allowPlaceOverHovered = true;
         } else if (currentTool === 'furniture' && selectedFurnitureType) {
             const placingMeta = FURNITURE_CATALOG[selectedFurnitureType] || {};
@@ -84,9 +115,20 @@ canvas.addEventListener('mousedown', (e) => {
             }
             saveStateToHistory();
             draggedWallIndex = hoveredWallIndex;
+            const dw = walls[draggedWallIndex];
+            const dn1 = dw ? nodes[dw.startNode] : null;
+            const dn2 = dw ? nodes[dw.endNode] : null;
+            window._wallDragOrigin = (dn1 && dn2)
+                ? { startX: dn1.x, startY: dn1.y, endX: dn2.x, endY: dn2.y, mouseX: clickPos.x, mouseY: clickPos.y }
+                : null;
             lastMousePos = { x: clickPos.x, y: clickPos.y };
             selectElementOnCanvas('wall', hoveredWallIndex);
         } else {
+            // Padló nézetben üres kattintás csak a kijelölést törli (nem indít fal keretes kijelölést)
+            if (inFloorView) {
+                clearElementSelection();
+                return;
+            }
             // Keretes kijelölés indítása (üres helyről húzva több falat jelöl ki egyszerre)
             if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
                 clearElementSelection();
@@ -121,7 +163,7 @@ canvas.addEventListener('mousedown', (e) => {
         const dims = getFurnitureDimensions(selectedFurnitureType, furnitureSize);
         const furnId = window.RealtimeManager ? RealtimeManager.generateElementId('f') : undefined;
         let placeAngle = currentFurnitureAngle;
-        // Ha pult-rátétet (csap / főzőlap) teszünk egy konyhapultra és nincs manuális forgatás, illeszkedjen a pult szögéhez
+        // Pult-rátét igazítása a konyhapult szögéhez, ha nincs kézi forgatás
         if (placingMeta.countertopMount && placeAngle === 0 && hoveredFurnitureIndex !== null &&
             furnitures[hoveredFurnitureIndex] && furnitures[hoveredFurnitureIndex].type === 'kitchen_counter') {
             placeAngle = furnitures[hoveredFurnitureIndex].angle || 0;

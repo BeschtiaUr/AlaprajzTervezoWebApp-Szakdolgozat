@@ -161,6 +161,8 @@ Object.assign(RealtimeManager, {
             if (f.w !== undefined && Number.isFinite(Number(f.w))) item.w = Number(f.w);
             if (f.h !== undefined && Number.isFinite(Number(f.h))) item.h = Number(f.h);
             if (typeof f.pattern === 'string' && f.pattern.length >= 1 && f.pattern.length <= 24) item.pattern = f.pattern;
+            if (typeof f.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(f.color)) item.color = f.color;
+            if (typeof f.texture === 'string' && f.texture.length >= 1 && f.texture.length <= 24 && f.texture !== 'default') item.texture = f.texture;
             if (Array.isArray(f.stairSegments) && f.stairSegments.length > 0) {
                 item.stairSegments = f.stairSegments.slice(0, 10).map((seg, idx) => ({
                     length: Math.max(20, Math.min(800, Number(seg && seg.length) || 90)),

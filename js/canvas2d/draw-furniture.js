@@ -12,15 +12,22 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
     const hw = w / 2;
     const hh = h / 2;
 
+    const customCol = (furnObj && typeof furnObj.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(furnObj.color))
+        ? furnObj.color
+        : null;
+    const customTrim = (customCol && typeof darkenHexColor === 'function')
+        ? darkenHexColor(customCol, 0.80)
+        : null;
+
     ctx.globalAlpha = isHover ? 0.55 : 1.0;
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#2c3e50';
 
     switch (type) {
         case 'sofa': {
-            ctx.fillStyle = '#e74c3c';
+            ctx.fillStyle = customCol || '#e74c3c';
             ctx.fillRect(-hw, -hh, w, h);
-            ctx.fillStyle = '#c0392b';
+            ctx.fillStyle = customTrim || '#c0392b';
             ctx.fillRect(-hw, -hh, w, h * 0.28);
             ctx.fillRect(-hw, -hh + h * 0.28, w * 0.18, h * 0.72);
             ctx.fillRect(hw - w * 0.18, -hh + h * 0.28, w * 0.18, h * 0.72);
@@ -28,9 +35,9 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'armchair': {
-            ctx.fillStyle = '#e67e22';
+            ctx.fillStyle = customCol || '#e67e22';
             ctx.fillRect(-hw, -hh, w, h);
-            ctx.fillStyle = '#d35400';
+            ctx.fillStyle = customTrim || '#d35400';
             ctx.fillRect(-hw, -hh, w, h * 0.28);
             ctx.fillRect(-hw, -hh, w * 0.22, h);
             ctx.fillRect(hw - w * 0.22, -hh, w * 0.22, h);
@@ -38,7 +45,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'tv_unit': {
-            ctx.fillStyle = '#8e6e53';
+            ctx.fillStyle = customCol || '#8e6e53';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.fillStyle = '#1e272e';
@@ -46,7 +53,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'coffee_table': {
-            ctx.fillStyle = '#d2b48c';
+            ctx.fillStyle = customCol || '#d2b48c';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.strokeStyle = 'rgba(255,255,255,0.6)';
@@ -54,7 +61,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'bookshelf': {
-            ctx.fillStyle = '#8b5e3c';
+            ctx.fillStyle = customCol || '#8b5e3c';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             // Színes könyvgerincek felülnézetből
@@ -70,16 +77,16 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'rug': {
-            ctx.fillStyle = '#dfd3c3';
+            ctx.fillStyle = customCol || '#dfd3c3';
             ctx.fillRect(-hw, -hh, w, h);
-            ctx.strokeStyle = '#9b836b';
+            ctx.strokeStyle = customTrim || '#9b836b';
             ctx.lineWidth = 1.6;
             ctx.strokeRect(-hw, -hh, w, h);
-            ctx.strokeStyle = '#b99c7c';
+            ctx.strokeStyle = customTrim || '#b99c7c';
             ctx.lineWidth = 1.2;
             ctx.strokeRect(-hw + 6, -hh + 6, Math.max(4, w - 12), Math.max(4, h - 12));
             // Rojtok a két végén
-            ctx.strokeStyle = '#a8927a';
+            ctx.strokeStyle = customTrim || '#a8927a';
             ctx.lineWidth = 1;
             const step = Math.max(5, h / 12);
             ctx.beginPath();
@@ -91,14 +98,14 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'table': {
-            ctx.fillStyle = '#ecf0f1';
+            ctx.fillStyle = customCol || '#ecf0f1';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             break;
         }
         case 'kitchen_counter': {
             // Tiszta, különálló konyhapult munkalap (mosogató és főzőlap szabadon ráhelyezhető)
-            ctx.fillStyle = '#d5dbdf';
+            ctx.fillStyle = customCol || '#d5dbdf';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.strokeStyle = 'rgba(44, 62, 80, 0.25)';
@@ -204,7 +211,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
                         ctx.lineTo(la.poly[pi].x, la.poly[pi].y);
                     }
                     ctx.closePath();
-                    ctx.fillStyle = '#ddd0ba';
+                    ctx.fillStyle = customTrim || '#ddd0ba';
                     ctx.fill();
                     ctx.strokeStyle = '#5c4033';
                     ctx.lineWidth = 2;
@@ -219,7 +226,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
                         ctx.lineTo(fl.corners[ci].x, fl.corners[ci].y);
                     }
                     ctx.closePath();
-                    ctx.fillStyle = '#e8dcc8';
+                    ctx.fillStyle = customCol || '#e8dcc8';
                     ctx.fill();
                     ctx.strokeStyle = '#5c4033';
                     ctx.lineWidth = 2;
@@ -295,7 +302,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'stove': {
-            ctx.fillStyle = '#dfe6e9';
+            ctx.fillStyle = customCol || '#dfe6e9';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.fillStyle = '#2d3436';
@@ -308,7 +315,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'fridge': {
-            ctx.fillStyle = '#f5f6fa';
+            ctx.fillStyle = customCol || '#f5f6fa';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.beginPath();
@@ -318,7 +325,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'bed': {
-            ctx.fillStyle = '#f1c40f';
+            ctx.fillStyle = customCol || '#f1c40f';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(-hw * 0.85, -hh * 0.88, w * 0.36, h * 0.2);
@@ -327,7 +334,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'wardrobe': {
-            ctx.fillStyle = '#a07855';
+            ctx.fillStyle = customCol || '#a07855';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.beginPath();
@@ -337,13 +344,13 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'nightstand': {
-            ctx.fillStyle = '#c89d7c';
+            ctx.fillStyle = customCol || '#c89d7c';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             break;
         }
         case 'bathtub': {
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = customCol || '#ffffff';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.fillStyle = '#dff9fb';
@@ -352,7 +359,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'toilet': {
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = customCol || '#ffffff';
             ctx.fillRect(-hw, -hh, w, h * 0.32);
             ctx.strokeRect(-hw, -hh, w, h * 0.32);
             ctx.beginPath();
@@ -362,7 +369,7 @@ function drawFurnitureItem(x, y, type, angle, customSize, isHover = false, custo
             break;
         }
         case 'desk': {
-            ctx.fillStyle = '#e1b12c';
+            ctx.fillStyle = customCol || '#e1b12c';
             ctx.fillRect(-hw, -hh, w, h);
             ctx.strokeRect(-hw, -hh, w, h);
             ctx.fillStyle = '#353b48';

@@ -12,6 +12,10 @@ function getSelectedWallTargets() {
 }
 
 function selectElementOnCanvas(type, index, options = {}) {
+    let nextWallIndices = [];
+    let nextElemType = type;
+    let nextIndex = index;
+
     if (type === 'wall' && options.toggleMulti) {
         const current = getSelectedWallTargets();
         const pos = current.indexOf(index);
@@ -20,22 +24,32 @@ function selectElementOnCanvas(type, index, options = {}) {
         } else if (walls[index]) {
             current.push(index);
         }
-        selectedWallIndices = current;
+        nextWallIndices = current;
         if (current.length > 0) {
-            selectedElement = { type: 'wall', index: current[current.length - 1] };
+            nextElemType = 'wall';
+            nextIndex = current[current.length - 1];
         } else {
-            selectedElement = { type: null, index: null };
+            nextElemType = null;
+            nextIndex = null;
         }
     } else if (type === 'wall') {
-        selectedWallIndices = walls[index] ? [index] : [];
-        selectedElement = { type, index };
-    } else {
-        selectedWallIndices = [];
-        selectedElement = { type, index };
+        nextWallIndices = walls[index] ? [index] : [];
     }
-    updatePropertyPanelUI();
-    draw();
-    notify3DSceneChanged();
+
+    if (window.AppStore && typeof AppStore.dispatch === 'function') {
+        AppStore.dispatch('SELECT_ELEMENT', {
+            elemType: nextElemType,
+            index: nextIndex,
+            wallIndices: nextWallIndices,
+            immediate3D: false
+        });
+    } else {
+        selectedWallIndices = nextWallIndices;
+        selectedElement = { type: nextElemType, index: nextIndex };
+        updatePropertyPanelUI();
+        draw();
+        notify3DSceneChanged();
+    }
 }
 
 function selectMultipleWalls(indices, append = false) {
@@ -45,25 +59,30 @@ function selectMultipleWalls(indices, append = false) {
         if (Number.isInteger(i) && walls[i]) set.add(i);
     });
     const list = Array.from(set).sort((a, b) => a - b);
-    selectedWallIndices = list;
-    if (list.length > 0) {
-        selectedElement = { type: 'wall', index: list[list.length - 1] };
+
+    if (window.AppStore && typeof AppStore.dispatch === 'function') {
+        AppStore.dispatch('SELECT_WALLS', { indices: list, immediate3D: false });
     } else {
-        selectedElement = { type: null, index: null };
+        selectedWallIndices = list;
+        selectedElement = list.length > 0 ? { type: 'wall', index: list[list.length - 1] } : { type: null, index: null };
+        updatePropertyPanelUI();
+        draw();
+        notify3DSceneChanged();
     }
-    updatePropertyPanelUI();
-    draw();
-    notify3DSceneChanged();
 }
 
 function clearElementSelection() {
-    selectedElement = { type: null, index: null };
-    selectedWallIndices = [];
-    boxSelectStart = null;
-    boxSelectCurrent = null;
-    updatePropertyPanelUI();
-    draw();
-    notify3DSceneChanged();
+    if (window.AppStore && typeof AppStore.dispatch === 'function') {
+        AppStore.dispatch('CLEAR_SELECTION', { immediate3D: false });
+    } else {
+        selectedElement = { type: null, index: null };
+        selectedWallIndices = [];
+        boxSelectStart = null;
+        boxSelectCurrent = null;
+        updatePropertyPanelUI();
+        draw();
+        notify3DSceneChanged();
+    }
 }
 
 function pointInRect(px, py, x0, y0, x1, y1) {
@@ -205,6 +224,7 @@ function updatePropertyPanelUI() {
         const deg = Math.round(((f.angle || 0) * 180) / Math.PI) % 360;
         const isStair = (typeof isStairType === 'function') && isStairType(f.type);
         const isGround = (typeof isGroundZoneType === 'function') && isGroundZoneType(f.type);
+        const isCutout = (typeof isFloorCutoutType === 'function') && isFloorCutoutType(f.type);
 
         titleBadge.innerText = isStair ? 'Lépcső (törhető)' : meta.label;
         furnFields.style.display = 'flex';
@@ -212,22 +232,32 @@ function updatePropertyPanelUI() {
         const furnSizeFields = document.getElementById('propFurnSizeFields');
         const stairEditorBox = document.getElementById('propStairEditor');
         const floorPatField = document.getElementById('propFloorPatternField');
+        const appearanceFields = document.getElementById('propFurnAppearanceFields');
         if (furnSizeFields) furnSizeFields.style.display = isStair ? 'none' : 'flex';
         if (stairEditorBox) stairEditorBox.style.display = isStair ? 'flex' : 'none';
-        if (floorPatField) floorPatField.style.display = isGround ? 'flex' : 'none';
+        if (floorPatField) floorPatField.style.display = (isGround && !isCutout) ? 'flex' : 'none';
+        if (appearanceFields) appearanceFields.style.display = isGround ? 'none' : 'flex';
 
         document.getElementById('inputFurnWidthCm').value = Math.round(dims.w * unitFactor);
         document.getElementById('inputFurnHeightCm').value = Math.round(dims.h * unitFactor);
         document.getElementById('inputFurnAngleDeg').value = deg;
 
-        if (isGround) {
+        if (!isGround) {
+            const colIn = document.getElementById('inputFurnColor');
+            const texSel = document.getElementById('inputFurnTexture');
+            const defCol = (typeof getFurnitureDefaultColor === 'function') ? getFurnitureDefaultColor(f.type) : '#c89d7c';
+            if (colIn) colIn.value = (typeof f.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(f.color)) ? f.color : defCol;
+            if (texSel) texSel.value = (typeof f.texture === 'string' && f.texture) ? f.texture : 'default';
+        }
+
+        if (isGround && !isCutout) {
             const patSel = document.getElementById('inputFurnPattern');
             if (patSel && typeof getGroundZonePattern === 'function') {
                 const scope = (typeof getGroundZoneScope === 'function') ? getGroundZoneScope(f) : 'indoor';
                 const patterns = (typeof FLOOR_PATTERNS !== 'undefined') ? FLOOR_PATTERNS : {};
                 patSel.innerHTML = '';
                 Object.keys(patterns).forEach(key => {
-                    if (patterns[key].scope && patterns[key].scope !== scope) return;
+                    if (scope !== 'free' && patterns[key].scope && patterns[key].scope !== scope) return;
                     const opt = document.createElement('option');
                     opt.value = key;
                     opt.textContent = patterns[key].label || key;

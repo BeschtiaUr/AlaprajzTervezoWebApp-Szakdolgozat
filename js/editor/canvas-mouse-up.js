@@ -125,6 +125,7 @@ window.addEventListener('mouseup', (e) => {
     }
 
     const finishedWallIdx = draggedWallIndex;
+    const finishedWallEndpoint = draggedWallEndpoint;
     const finishedFurnIdx = draggedFurnitureIndex;
     const finishedWinIdx = draggedWindowIndex;
     const finishedDoorIdx = draggedDoorIndex;
@@ -149,6 +150,7 @@ window.addEventListener('mouseup', (e) => {
 
     const hadActiveDrag = (
         finishedWallIdx !== null ||
+        finishedWallEndpoint !== null ||
         finishedFurnIdx !== null ||
         finishedWinIdx !== null ||
         finishedDoorIdx !== null
@@ -157,6 +159,8 @@ window.addEventListener('mouseup', (e) => {
     if (hadActiveDrag && window.RealtimeManager && RealtimeManager.isInLobby()) {
         if (finishedWallIdx !== null && walls[finishedWallIdx]) {
             RealtimeManager.syncWallDrag(finishedWallIdx, true);
+        } else if (finishedWallEndpoint !== null && walls[finishedWallEndpoint.wallIndex]) {
+            RealtimeManager.syncWallDrag(finishedWallEndpoint.wallIndex, true);
         } else if (finishedFurnIdx !== null && furnitures[finishedFurnIdx]) {
             RealtimeManager.syncUpdateFurniture(finishedFurnIdx, true);
         } else if (finishedWinIdx !== null && windows[finishedWinIdx]) {
@@ -168,9 +172,17 @@ window.addEventListener('mouseup', (e) => {
     }
 
     draggedWallIndex = null;
+    draggedWallEndpoint = null;
+    window._wallDragOrigin = null;
     draggedFurnitureIndex = null;
     draggedWindowIndex = null;
     draggedDoorIndex = null;
+    if (!hoveredWallHandle) canvas.style.cursor = '';
+
+    if (finishedWallEndpoint !== null) {
+        updatePropertyPanelUI();
+        if (typeof updateDataBar === 'function') updateDataBar();
+    }
 
     if (hadActiveDrag) {
         if (window.AppStore) AppStore.saveToLocalCache();
@@ -185,6 +197,9 @@ canvas.addEventListener('contextmenu', (e) => {
     isDrawing = false;
     currentStartNode = null;
     maybeDraggingWallIndex = null;
+    draggedWallEndpoint = null;
+    window._wallDragOrigin = null;
+    canvas.style.cursor = '';
     cleanUpNodes();
     draw();
 });

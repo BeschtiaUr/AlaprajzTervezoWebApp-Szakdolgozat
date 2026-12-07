@@ -9,7 +9,9 @@ Object.assign(Viewer3D, {
         const d = Math.max(8, dims.h); // 2D 'h' a 3D Z-mélység (előre/hátra)
         const hw = w / 2;
         const hd = d / 2;
-        const M = this.materials;
+        const M = (typeof this.resolveFurnitureMaterials === 'function')
+            ? this.resolveFurnitureMaterials(f)
+            : this.materials;
 
         const group = new THREE.Group();
         group.position.set(
@@ -106,7 +108,7 @@ Object.assign(Viewer3D, {
                 break;
             }
 
-            // EGYÉB
+            // Egyéb bútorok
             case 'bathtub': {
                 approxHeight = 32;
                 const tubH = 29;

@@ -117,6 +117,16 @@ Object.assign(RealtimeManager, {
                 if (typeof op.furniture.pattern === 'string' && op.furniture.pattern.length <= 24) {
                     target.pattern = op.furniture.pattern;
                 }
+                if (typeof op.furniture.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(op.furniture.color)) {
+                    target.color = op.furniture.color;
+                } else {
+                    delete target.color;
+                }
+                if (typeof op.furniture.texture === 'string' && op.furniture.texture.length >= 1 && op.furniture.texture.length <= 24 && op.furniture.texture !== 'default') {
+                    target.texture = op.furniture.texture;
+                } else {
+                    delete target.texture;
+                }
                 if (Array.isArray(op.furniture.stairSegments) && op.furniture.stairSegments.length > 0) {
                     target.stairSegments = op.furniture.stairSegments.slice(0, 10).map((seg, idx) => ({
                         length: Math.max(20, Math.min(800, Number(seg && seg.length) || 90)),

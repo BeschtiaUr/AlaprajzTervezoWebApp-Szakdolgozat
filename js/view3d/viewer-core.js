@@ -26,6 +26,8 @@ const Viewer3D = {
     _wallMaterialCache: {},
     _wallTextureCache: {},
     _floorTextureCache: {},
+    _furnTextureCache: {},
+    _furnMaterialCache: {},
     walkState: {
         yaw: 0,
         pitch: 0,
@@ -208,30 +210,31 @@ const Viewer3D = {
             this.controls.target.set(0, 50, 0);
         }
 
-        // Hárompontos építészeti megvilágítás
-        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x8d99ae, 0.68);
+        // Kiegyensúlyozott, nyugodt általános fény + árnyékvető napfény (nincs plafonon átsütő ellenfény)
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.14);
+        this.scene.add(ambientLight);
+
+        const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0xb8c4d0, 0.52);
         hemiLight.position.set(0, 1200, 0);
         this.scene.add(hemiLight);
 
-        const dirLight = new THREE.DirectionalLight(0xfffcf2, 0.85);
+        const dirLight = new THREE.DirectionalLight(0xfffcf2, 0.58);
         dirLight.position.set(500, 950, 600);
         dirLight.castShadow = true;
         dirLight.shadow.mapSize.width = 2048;
         dirLight.shadow.mapSize.height = 2048;
-        dirLight.shadow.camera.near = 100;
-        dirLight.shadow.camera.far = 3200;
-        dirLight.shadow.bias = -0.0005;
-        const d = 1050;
+        dirLight.shadow.camera.near = 50;
+        dirLight.shadow.camera.far = 3600;
+        dirLight.shadow.bias = -0.0004;
+        dirLight.shadow.normalBias = 1.4;
+        const d = 1200;
         dirLight.shadow.camera.left = -d;
         dirLight.shadow.camera.right = d;
         dirLight.shadow.camera.top = d;
         dirLight.shadow.camera.bottom = -d;
         this.scene.add(dirLight);
-
-        // Lágy ellenfény, hogy az árnyékos falak és bútorok részletei is jól látszódjanak
-        const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.32);
-        fillLight.position.set(-450, 500, -500);
-        this.scene.add(fillLight);
+        this.scene.add(dirLight.target);
+        this.dirLight = dirLight;
 
         // Talajsík és építészeti rács
         const groundGeo = new THREE.PlaneGeometry(5000, 5000);

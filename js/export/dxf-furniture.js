@@ -1,9 +1,10 @@
 // DXF bútor-, lépcső- és kültéri szimbólumok generálása
 Object.assign(DXFExporter, {
     appendFurnitureEntities(entityLines, srcFurns, toCad, trackCad, cmPerPx) {
-        // BÚTOROK (pontos méret + forgatás + részletek a BUTOROK rétegen)
+        // Bútorok a BUTOROK rétegen (födém-módosítók nélkül)
         srcFurns.forEach(f => {
             if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.y)) return;
+            if (f.type === 'floor_slab' || f.type === 'floor_cutout') return;
             const dims = (typeof getFurnitureDimensions === 'function')
                 ? getFurnitureDimensions(f)
                 : { w: f.w || 60, h: f.h || 60 };

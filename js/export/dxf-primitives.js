@@ -12,7 +12,7 @@ const DXFExporter = {
         { name: 'FELIRATOK',   color: 5,  ltype: 'CONTINUOUS' }
     ],
 
-    // 7-bit ASCII DXF Unicode escape (\U+XXXX), hogy a magyar ékezetek minden CAD programban hibátlanul jelenjenek meg
+    // Magyar ékezetek 7-bites DXF Unicode escape (\U+XXXX) kódolása
     encodeDxfText(str) {
         const s = String(str || '');
         let out = '';

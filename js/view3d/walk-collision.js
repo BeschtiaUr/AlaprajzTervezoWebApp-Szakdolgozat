@@ -231,7 +231,7 @@ Object.assign(Viewer3D, {
         if (!fp || !fp.furnitures) return false;
         for (let i = 0; i < fp.furnitures.length; i++) {
             const f = fp.furnitures[i];
-            if (f.type === 'rug') continue; // Szőnyegen szabadon lehet állni/sétálni
+            if (f.type === 'rug' || (typeof isGroundZoneType === 'function' && isGroundZoneType(f.type))) continue; // Szőnyegen és padlózónákon szabadon lehet állni/sétálni
             const dims = (typeof getFurnitureDimensions === 'function')
                 ? getFurnitureDimensions(f)
                 : { w: f.w || 50, h: f.h || 50 };

@@ -192,7 +192,12 @@ function restartAutoCloudSaveTimer() {
         if (!auth.currentUser) return;
         if (!navigator.onLine) return;
         if (AppStore.state.navigation.activeScreen !== 'editor') return;
-        if (!currentPlanId) return; // Csak már elnevezett / felhőbe mentett terveknél fut csendesen
+        if (AppStore._isLoadingPlan || AppStore._cloudSaveInFlight) return;
+        if (!currentPlanId) {
+            // Névtelen új tervnél is frissítjük a helyi mentést, hogy frissítéskor se vesszen el
+            AppStore.saveToLocalCache();
+            return;
+        }
         if (AppStore.state.project.isCloudSynced) return;
         saveFloorplan({ silent: true });
     }, mins * 60 * 1000);
@@ -398,6 +403,13 @@ dashboardLogoutBtn.addEventListener('click', async () => {
 // Auth állapotfigyelő
 auth.onAuthStateChanged((user) => {
     if (user) {
+        const wasSameUserInEditor = !!(
+            AppStore.state.auth.isAuthenticated &&
+            AppStore.state.auth.user &&
+            AppStore.state.auth.user.uid === user.uid &&
+            AppStore.state.navigation.activeScreen === 'editor'
+        );
+
         const resolvedName = user.displayName ? user.displayName : "User";
         AppStore.setState('auth', {
             user: { uid: user.uid, email: user.email },
@@ -413,6 +425,9 @@ auth.onAuthStateChanged((user) => {
 
         const avatarEl = document.getElementById('userAvatarInitials');
         if (avatarEl) avatarEl.innerText = resolvedName.charAt(0).toUpperCase();
+
+        // Token-frissítéskor ne dobjuk ki a szerkesztőből a bejelentkezett felhasználót
+        if (wasSameUserInEditor) return;
 
         switchScreen('dashboard');
         fetchUserPlans(user.uid);

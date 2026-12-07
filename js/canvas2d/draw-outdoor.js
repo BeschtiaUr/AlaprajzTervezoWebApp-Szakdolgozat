@@ -2,6 +2,45 @@
 
 function drawOutdoorItem2D(type, w, h, hw, hh, furnObj, isSelected) {
     switch (type) {
+        case 'floor_slab': {
+            const pat = (typeof getGroundZonePattern === 'function')
+                ? getGroundZonePattern(furnObj || type)
+                : 'smooth';
+            if (pat === 'smooth') {
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.24)';
+                ctx.fillRect(-hw, -hh, w, h);
+            } else {
+                ctx.save();
+                ctx.globalAlpha = 0.86;
+                drawGroundPattern2D(ctx, pat, -hw, -hh, w, h);
+                ctx.restore();
+            }
+            ctx.strokeStyle = isSelected ? '#f39c12' : 'rgba(61, 155, 142, 0.85)';
+            ctx.lineWidth = isSelected ? 2.4 : 1.6;
+            ctx.setLineDash(isSelected ? [] : [7, 4]);
+            ctx.strokeRect(-hw, -hh, w, h);
+            ctx.setLineDash([]);
+            break;
+        }
+        case 'floor_cutout': {
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+            ctx.fillRect(-hw, -hh, w, h);
+            ctx.strokeStyle = isSelected ? '#f39c12' : 'rgba(239, 68, 68, 0.82)';
+            ctx.lineWidth = isSelected ? 2.4 : 1.5;
+            ctx.setLineDash(isSelected ? [] : [6, 4]);
+            ctx.strokeRect(-hw, -hh, w, h);
+            ctx.setLineDash([]);
+            // Építészeti födémáttörés / nyílás X-jelölés
+            ctx.strokeStyle = isSelected ? 'rgba(243, 156, 18, 0.85)' : 'rgba(239, 68, 68, 0.52)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(-hw, -hh);
+            ctx.lineTo(hw, hh);
+            ctx.moveTo(hw, -hh);
+            ctx.lineTo(-hw, hh);
+            ctx.stroke();
+            break;
+        }
         case 'floor_zone':
         case 'zone_grass':
         case 'zone_soil':

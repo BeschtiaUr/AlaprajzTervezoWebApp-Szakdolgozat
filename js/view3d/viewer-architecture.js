@@ -98,6 +98,294 @@ Object.assign(Viewer3D, {
         return result;
     },
 
+    // 2D konvex poligon előjeles területe (Canvas Y-lefelé rendszerben)
+    polygonSignedArea2D(poly) {
+        if (!poly || poly.length < 3) return 0;
+        let a2 = 0;
+        for (let i = 0; i < poly.length; i++) {
+            const p1 = poly[i];
+            const p2 = poly[(i + 1) % poly.length];
+            a2 += p1.x * p2.y - p2.x * p1.y;
+        }
+        return a2 * 0.5;
+    },
+
+    // Sutherland-Hodgman félsík-vágás konvex poligonra
+    clipConvexPolyAxis(poly, axis, val, keepLess) {
+        if (!poly || poly.length < 3) return [];
+        const inside = (p) => keepLess ? (p[axis] <= val + 1e-6) : (p[axis] >= val - 1e-6);
+        const out = [];
+        for (let i = 0; i < poly.length; i++) {
+            const curr = poly[i];
+            const prev = poly[(i + poly.length - 1) % poly.length];
+            const currIn = inside(curr);
+            const prevIn = inside(prev);
+            const intersect = () => {
+                const d = curr[axis] - prev[axis];
+                const t = Math.abs(d) > 1e-9 ? (val - prev[axis]) / d : 0;
+                return {
+                    x: axis === 'x' ? val : prev.x + t * (curr.x - prev.x),
+                    y: axis === 'y' ? val : prev.y + t * (curr.y - prev.y)
+                };
+            };
+            if (currIn) {
+                if (!prevIn) out.push(intersect());
+                out.push({ x: curr.x, y: curr.y });
+            } else if (prevIn) {
+                out.push(intersect());
+            }
+        }
+        return out.length >= 3 ? out : [];
+    },
+
+    // Konvex 2D poligonból kivon egy tengelypárhuzamos téglalapot (0..4 konvex részpoligon)
+    subtractRectFromConvexPoly(poly, rect) {
+        if (!poly || poly.length < 3) return [];
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < poly.length; i++) {
+            const p = poly[i];
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+        }
+        if (rect.x1 <= minX + 0.5 || rect.x0 >= maxX - 0.5 ||
+            rect.y1 <= minY + 0.5 || rect.y0 >= maxY - 0.5) {
+            return [poly];
+        }
+
+        const parts = [];
+        const pushIfValid = (p) => {
+            if (p && p.length >= 3 && Math.abs(this.polygonSignedArea2D(p)) > 2) {
+                parts.push(p);
+            }
+        };
+
+        // Bal és jobb sáv
+        pushIfValid(this.clipConvexPolyAxis(poly, 'x', rect.x0, true));
+        pushIfValid(this.clipConvexPolyAxis(poly, 'x', rect.x1, false));
+
+        // Középső sáv (x0..x1), abból felső (y <= y0) és alsó (y >= y1)
+        const midX = this.clipConvexPolyAxis(this.clipConvexPolyAxis(poly, 'x', rect.x0, false), 'x', rect.x1, true);
+        if (midX.length >= 3) {
+            pushIfValid(this.clipConvexPolyAxis(midX, 'y', rect.y0, true));
+            pushIfValid(this.clipConvexPolyAxis(midX, 'y', rect.y1, false));
+        }
+        return parts;
+    },
+
+    subtractRectFromConvexPolys(polys, rect) {
+        const res = [];
+        for (let i = 0; i < polys.length; i++) {
+            const sub = this.subtractRectFromConvexPoly(polys[i], rect);
+            for (let j = 0; j < sub.length; j++) res.push(sub[j]);
+        }
+        return res;
+    },
+
+    // Tetszőleges szögben elforgatott téglalap (OBB) 4 világkoordinátás sarokpontja
+    getOBBWorldPoly(item) {
+        const dims = (typeof getFurnitureDimensions === 'function')
+            ? getFurnitureDimensions(item)
+            : { w: item.w || 100, h: item.h || 100 };
+        const hw = Math.max(2, dims.w / 2);
+        const hh = Math.max(2, dims.h / 2);
+        const ang = item.angle || 0;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const toW = (lx, ly) => ({
+            x: item.x + lx * c - ly * s,
+            y: item.y + lx * s + ly * c
+        });
+        return [toW(-hw, -hh), toW(hw, -hh), toW(hw, hh), toW(-hw, hh)];
+    },
+
+    // Tetszőleges szögű téglalap (OBB) egzakt kivonása konvex poligonokból
+    subtractOBBFromConvexPolys(polys, item) {
+        if (!polys || polys.length === 0 || !item) return polys || [];
+        const dims = (typeof getFurnitureDimensions === 'function')
+            ? getFurnitureDimensions(item)
+            : { w: item.w || 100, h: item.h || 100 };
+        const hw = Math.max(2, dims.w / 2);
+        const hh = Math.max(2, dims.h / 2);
+        const ang = item.angle || 0;
+
+        // Gyors tengelypárhuzamos eset (0° / 90° / 180° / 270°)
+        if (Math.abs(Math.sin(2 * ang)) < 1e-4) {
+            const swapped = Math.abs(Math.sin(ang)) > 0.7;
+            const rx = swapped ? hh : hw;
+            const ry = swapped ? hw : hh;
+            return this.subtractRectFromConvexPolys(polys, {
+                x0: item.x - rx,
+                x1: item.x + rx,
+                y0: item.y - ry,
+                y1: item.y + ry
+            });
+        }
+
+        // Általános forgatott eset: lokális térbe forgatás -> téglalap kivonás -> visszaforgatás
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const toLocal = (p) => {
+            const dx = p.x - item.x, dy = p.y - item.y;
+            return { x: dx * c + dy * s, y: -dx * s + dy * c };
+        };
+        const toWorld = (p) => ({
+            x: item.x + p.x * c - p.y * s,
+            y: item.y + p.x * s + p.y * c
+        });
+        const localHole = { x0: -hw, x1: hw, y0: -hh, y1: hh };
+        const res = [];
+        for (let i = 0; i < polys.length; i++) {
+            const localPoly = polys[i].map(toLocal);
+            const subLocal = this.subtractRectFromConvexPoly(localPoly, localHole);
+            for (let j = 0; j < subLocal.length; j++) {
+                res.push(subLocal[j].map(toWorld));
+            }
+        }
+        return res;
+    },
+
+    // Egyszerű (akár konkáv) 2D poligon háromszögelése konvex darabokra (Earcut / THREE.ShapeUtils)
+    triangulateSimplePoly2D(poly) {
+        if (!poly || poly.length < 3) return [];
+        const pts = [];
+        for (let i = 0; i < poly.length; i++) {
+            const p = poly[i];
+            const prev = pts[pts.length - 1];
+            if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.25) {
+                pts.push({ x: p.x, y: p.y });
+            }
+        }
+        if (pts.length > 2 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) <= 0.25) {
+            pts.pop();
+        }
+        if (pts.length < 3) return [];
+
+        if (pts.length === 3) {
+            return Math.abs(this.polygonSignedArea2D(pts)) > 2 ? [pts] : [];
+        }
+
+        if (typeof THREE !== 'undefined' && THREE.ShapeUtils && typeof THREE.ShapeUtils.triangulateShape === 'function') {
+            const vec2s = pts.map(p => new THREE.Vector2(p.x, p.y));
+            const faces = THREE.ShapeUtils.triangulateShape(vec2s, []);
+            const tris = [];
+            for (let i = 0; i < faces.length; i++) {
+                const [a, b, c] = faces[i];
+                const tri = [pts[a], pts[b], pts[c]];
+                if (Math.abs(this.polygonSignedArea2D(tri)) > 1.5) {
+                    tris.push(tri);
+                }
+            }
+            if (tris.length > 0) return tris;
+        }
+        return [pts];
+    },
+
+    // Konvex 2D poligonokból 3D födém mesh (világkoordinátás UV-val)
+    buildConvexPolysSlabMesh(parent, convexPolys, bottomY, thickness, topMat, bottomMat, sideMat, uvTileSize = 90, castShadow = false) {
+        if (!convexPolys || convexPolys.length === 0 || thickness <= 0.05) return null;
+
+        const topPos = [], topNorm = [], topUv = [];
+        const botPos = [], botNorm = [], botUv = [];
+        const sidePos = [], sideNorm = [], sideUv = [];
+
+        const yBot = bottomY;
+        const yTop = bottomY + thickness;
+        const ox = this.WORLD_ORIGIN_X;
+        const oy = this.WORLD_ORIGIN_Y;
+        const tile = Math.max(10, uvTileSize || 90);
+
+        for (let pi = 0; pi < convexPolys.length; pi++) {
+            let poly = convexPolys[pi];
+            if (!poly || poly.length < 3) continue;
+            const area = this.polygonSignedArea2D(poly);
+            if (Math.abs(area) <= 1.5) continue;
+            // Pozitív előjelű (2D CW) körüljárás biztosítása az egységes 3D normálisokhoz
+            if (area < 0) poly = [...poly].reverse();
+
+            const v0 = poly[0];
+            const x0 = v0.x - ox, z0 = v0.y - oy;
+            const u0 = x0 / tile, w0 = z0 / tile;
+
+            for (let k = 1; k < poly.length - 1; k++) {
+                const v1 = poly[k];
+                const v2 = poly[k + 1];
+                const x1 = v1.x - ox, z1 = v1.y - oy;
+                const x2 = v2.x - ox, z2 = v2.y - oy;
+                const u1 = x1 / tile, w1 = z1 / tile;
+                const u2 = x2 / tile, w2 = z2 / tile;
+
+                // Felső lap (+Y normális): (v0, v2, v1)
+                topPos.push(x0, yTop, z0, x2, yTop, z2, x1, yTop, z1);
+                topNorm.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+                topUv.push(u0, w0, u2, w2, u1, w1);
+
+                // Alsó lap (-Y normális): (v0, v1, v2)
+                botPos.push(x0, yBot, z0, x1, yBot, z1, x2, yBot, z2);
+                botNorm.push(0, -1, 0, 0, -1, 0, 0, -1, 0);
+                botUv.push(u0, w0, u1, w1, u2, w2);
+            }
+
+            // Oldallapok minden külső él mentén
+            for (let k = 0; k < poly.length; k++) {
+                const a = poly[k];
+                const b = poly[(k + 1) % poly.length];
+                const ax = a.x - ox, az = a.y - oy;
+                const bx = b.x - ox, bz = b.y - oy;
+                const ex = bx - ax, ez = bz - az;
+                const eLen = Math.hypot(ex, ez);
+                if (eLen < 0.2) continue;
+                const nx = ez / eLen;
+                const nz = -ex / eLen;
+
+                // (aTop, bTop, aBot) és (bTop, bBot, aBot)
+                sidePos.push(
+                    ax, yTop, az, bx, yTop, bz, ax, yBot, az,
+                    bx, yTop, bz, bx, yBot, bz, ax, yBot, az
+                );
+                for (let n = 0; n < 6; n++) sideNorm.push(nx, 0, nz);
+                sideUv.push(0, 1, eLen / tile, 1, 0, 0, eLen / tile, 1, eLen / tile, 0, 0, 0);
+            }
+        }
+
+        const totalVerts = (topPos.length + botPos.length + sidePos.length) / 3;
+        if (totalVerts === 0) return null;
+
+        const positions = new Float32Array(totalVerts * 3);
+        const normals = new Float32Array(totalVerts * 3);
+        const uvs = new Float32Array(totalVerts * 2);
+
+        const topCount = topPos.length / 3;
+        const botCount = botPos.length / 3;
+        const sideCount = sidePos.length / 3;
+
+        positions.set(topPos, 0);
+        positions.set(botPos, topPos.length);
+        positions.set(sidePos, topPos.length + botPos.length);
+
+        normals.set(topNorm, 0);
+        normals.set(botNorm, topNorm.length);
+        normals.set(sideNorm, topNorm.length + botNorm.length);
+
+        uvs.set(topUv, 0);
+        uvs.set(botUv, topUv.length);
+        uvs.set(sideUv, topUv.length + botUv.length);
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+
+        geo.addGroup(0, topCount, 0);
+        geo.addGroup(topCount, botCount, 1);
+        geo.addGroup(topCount + botCount, sideCount, 2);
+
+        const mesh = new THREE.Mesh(geo, [topMat, bottomMat, sideMat]);
+        mesh.castShadow = !!castShadow;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        return mesh;
+    },
+
     // Ellenőrzi, hogy egy pultra helyezhető elem (csap / főzőlap) egy konyhapult felett van-e
     findSupportingCountertop(item, fp) {
         if (!item || !fp || !Array.isArray(fp.furnitures)) return null;
@@ -266,7 +554,7 @@ Object.assign(Viewer3D, {
             (selectedElement && selectedElement.type === 'wall' && selectedElement.index === wallIndex)
         );
 
-        // Fal két oldalának független színe és textúrája (BoxGeometry face 4 = +Z = A oldal, face 5 = -Z = B oldal)
+        // Fal két oldalának független anyaga (BoxGeometry: +Z = A, -Z = B oldal)
         const styleA = (typeof getWallSideStyle === 'function')
             ? getWallSideStyle(wall, 'A')
             : { color: wall.color || '#f8f9fa', texture: wall.texture || 'smooth' };

@@ -1,0 +1,370 @@
+/* Reszponzív elrendezés és médiakérdések (kisebb laptop, tablet, mobil) */
+
+/* Kompakt laptop képernyők (1025px – 1280px) */
+@media (max-width: 1280px) {
+    .toolbar {
+        width: 198px;
+        padding: 12px 10px;
+    }
+
+    .right-sidebar {
+        width: 232px;
+    }
+
+    .right-sidebar .toolbar {
+        padding: 11px 11px;
+    }
+
+    .tool-btn,
+    .ninety-degree-btn,
+    .isDrawing-btn {
+        font-size: 12px;
+        padding: 7px 9px;
+    }
+
+    .workspace-topbar {
+        padding: 0 10px;
+        gap: 8px;
+    }
+
+    .view-switch-btn {
+        padding: 5px 9px;
+        font-size: 12px;
+    }
+
+    .mini-top-btn {
+        padding: 5px 9px;
+        font-size: 11.5px;
+    }
+
+    .dashboard-sidebar {
+        width: 218px;
+        padding: 16px 12px;
+    }
+
+    .dashboard-main {
+        padding: 22px 24px;
+    }
+
+    .search-input {
+        width: 220px;
+    }
+}
+
+/* Kisebb laptop és fekvő tablet (821px – 1024px) */
+@media (max-width: 1024px) {
+    .toolbar {
+        width: 176px;
+        padding: 10px 8px;
+        gap: 5px;
+    }
+
+    .right-sidebar {
+        width: 208px;
+    }
+
+    .right-sidebar .toolbar {
+        padding: 10px 9px;
+    }
+
+    .toolbar h2 {
+        font-size: 10.5px;
+    }
+
+    .tool-btn,
+    .ninety-degree-btn,
+    .isDrawing-btn {
+        font-size: 11.5px;
+        padding: 6px 8px;
+    }
+
+    .cat-tab {
+        font-size: 11px;
+        padding: 5px 6px;
+    }
+
+    .furniture-btn {
+        font-size: 11.5px;
+        padding: 5px 7px;
+    }
+
+    .furn-dim-tag {
+        font-size: 10px;
+    }
+
+    .workspace-topbar {
+        height: auto;
+        min-height: 44px;
+        flex-wrap: wrap;
+        padding: 6px 10px;
+        gap: 6px;
+    }
+
+    .active-plan-name {
+        font-size: 13px;
+        max-width: 150px;
+    }
+
+    .cache-status-badge {
+        font-size: 10.5px;
+        padding: 2px 6px;
+    }
+
+    .canvas-container {
+        padding: 6px;
+    }
+
+    .floor-edit-bar {
+        padding: 4px 6px;
+        gap: 4px;
+        max-width: calc(100% - 16px);
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .floor-edit-btn {
+        padding: 4px 8px;
+        font-size: 11px;
+    }
+
+    /* Dashboard kompakt elrendezés */
+    .dashboard-sidebar {
+        width: 196px;
+        padding: 14px 10px;
+    }
+
+    .dashboard-main {
+        padding: 18px 20px;
+    }
+
+    .dashboard-header {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .plans-grid {
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 14px;
+    }
+
+    .help-grid,
+    .settings-container {
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 14px;
+    }
+}
+
+/* Álló tablet és keskeny böngészőablak (<= 820px) */
+@media (max-width: 820px) {
+    html,
+    body {
+        height: auto;
+        min-height: 100%;
+        overflow-y: auto;
+    }
+
+    /* Főmenü: felső navigációs sáv + alatta kártyarács */
+    .dashboard-wrapper {
+        flex-direction: column;
+        width: 100%;
+        height: auto;
+        min-height: 100vh;
+    }
+
+    .dashboard-sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--slate-950);
+        padding: 12px 14px;
+        gap: 10px;
+    }
+
+    .sidebar-brand {
+        margin-bottom: 6px;
+        padding-bottom: 8px;
+    }
+
+    .new-plan-cta,
+    .dashboard-join-lobby-btn {
+        margin-bottom: 4px;
+    }
+
+    .dashboard-nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .dash-nav-btn {
+        border-left: none;
+        border-bottom: 2px solid transparent;
+        border-radius: var(--radius-sm);
+        padding: 7px 10px;
+        font-size: 12.5px;
+    }
+
+    .dash-nav-btn.active {
+        border-left-color: transparent;
+        border-bottom-color: #4db8a8;
+    }
+
+    .nav-divider {
+        display: none;
+    }
+
+    .sidebar-footer {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 10px;
+    }
+
+    .dashboard-main {
+        padding: 16px;
+        overflow-y: visible;
+    }
+
+    .dashboard-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+    .search-input,
+    .friends-email-input {
+        width: 100%;
+    }
+
+    .friends-add-input-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    /* 2D / 3D szerkesztő: vászon felül, eszköztár és tulajdonságok alatta */
+    .main-wrapper {
+        flex-direction: column;
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+    }
+
+    .workspace-center {
+        order: 1;
+        flex: none;
+        min-height: 62vh;
+        height: 62vh;
+    }
+
+    .left-toolbar {
+        order: 2;
+        width: 100%;
+        border-right: none;
+        border-top: 1px solid var(--slate-950);
+        overflow-y: visible;
+        padding: 12px 14px;
+    }
+
+    .right-sidebar {
+        order: 3;
+        width: 100%;
+        height: auto;
+        border-left: none;
+        border-top: 1px solid var(--slate-950);
+        overflow-y: visible;
+    }
+
+    .furniture-items-list {
+        max-height: 220px;
+    }
+
+    /* Osztott nézet kis képernyőn függőlegesen egymás alatt */
+    .canvas-container.mode-split {
+        flex-direction: column;
+    }
+
+    .canvas-container.mode-split .pane-2d,
+    .canvas-container.mode-split .pane-3d {
+        flex: 1 1 50% !important;
+        width: 100%;
+        min-height: 200px;
+    }
+
+    .split-resizer {
+        display: none !important;
+    }
+
+    .lobby-modal-card,
+    .share-modal-card,
+    .modal-card {
+        width: calc(100vw - 24px);
+        max-width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+}
+
+/* Mobil képernyők (<= 520px) */
+@media (max-width: 520px) {
+    .login-wrapper {
+        padding: 12px;
+    }
+
+    .auth-card {
+        padding: 24px 18px;
+        gap: 14px;
+    }
+
+    .wordmark {
+        font-size: 19px;
+    }
+
+    .workspace-topbar {
+        padding: 6px 8px;
+        gap: 6px;
+    }
+
+    .cache-status-badge,
+    .floor-edit-label {
+        display: none;
+    }
+
+    .view-switch-btn {
+        padding: 5px 7px;
+        font-size: 11px;
+    }
+
+    .mini-top-btn {
+        padding: 5px 8px;
+        font-size: 11px;
+    }
+
+    .plans-grid,
+    .help-grid,
+    .settings-container,
+    .friends-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .shortcut-list li {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+
+    .shortcut-list li span {
+        text-align: left;
+    }
+
+    .cache-recovery-banner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .trash-Banner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+}

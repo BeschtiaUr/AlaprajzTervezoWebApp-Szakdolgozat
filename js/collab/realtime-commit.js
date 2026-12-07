@@ -108,16 +108,21 @@ Object.assign(RealtimeManager, {
                     lastSyncMessage: `Ütközés blokkolva (${res.conflictHolder.name})`
                 });
                 this.showToast(`Ütközés elhárítva: ${res.conflictHolder.name} zárolása védi ezt az elemet!`);
-                if (this._serverFloors[floorIdx] && floorIdx === currentFloor) {
-                    this.applyFloorToLiveGlobals(this.normalizeFloorData(this._serverFloors[floorIdx]), false);
+                const rollbackSnap = this._preDragSnapshot || this._serverFloors[floorIdx];
+                if (rollbackSnap && floorIdx === currentFloor) {
+                    this.applyFloorToLiveGlobals(this.normalizeFloorData(rollbackSnap), false);
                     if (typeof draw === 'function') draw();
                     if (typeof updatePropertyPanelUI === 'function') updatePropertyPanelUI();
                 }
             } else if (res.staleTarget && res.serverData && floorIdx === currentFloor) {
-                this._serverFloors[floorIdx] = res.serverData;
-                this.applyFloorToLiveGlobals(res.serverData, false);
-                if (typeof draw === 'function') draw();
-                if (typeof updatePropertyPanelUI === 'function') updatePropertyPanelUI();
+                // Csak akkor írjuk felül a helyi vásznat, ha a szerver valóban újabb revíziót tartalmaz
+                const knownRev = (this.getState().floorRevisions || {})[floorIdx] || 0;
+                if (res.revision && res.revision > knownRev) {
+                    this._serverFloors[floorIdx] = res.serverData;
+                    this.applyFloorToLiveGlobals(res.serverData, false);
+                    if (typeof draw === 'function') draw();
+                    if (typeof updatePropertyPanelUI === 'function') updatePropertyPanelUI();
+                }
                 this.setCollabState({ syncStatus: 'synced' });
             } else {
                 this.setCollabState({ syncStatus: 'synced' });
@@ -337,8 +342,9 @@ Object.assign(RealtimeManager, {
         if (this._lastSentCursor && this._lastSentCursor.active) {
             this.sendCursorToServer(this._lastSentCursor.x, this._lastSentCursor.y, targetFloorIdx, true);
         }
-        // Ha a szerveren már létezik frissebb adat erre a szintre, töltsük be
-        if (this._serverFloors[targetFloorIdx]) {
+        // Csak akkor töltjük be a szerver verzióját szintváltáskor, ha a helyi szint még üres
+        const localEmpty = nodes.length === 0 && walls.length === 0 && furnitures.length === 0;
+        if (localEmpty && this._serverFloors[targetFloorIdx]) {
             this.applyFloorToLiveGlobals(this.normalizeFloorData(this._serverFloors[targetFloorIdx]), false);
         }
     }

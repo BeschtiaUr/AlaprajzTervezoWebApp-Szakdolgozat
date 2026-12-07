@@ -5,31 +5,36 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
 ## Főbb funkciók
 
 ### 2D alaprajz-szerkesztő
-- Falak rajzolása csomópont- és tengelytapadással, élő hosszkijelzéssel, opcionális 90°-os kényszerítéssel.
+- Falak rajzolása, áthelyezése és végponti nyilakkal (`↔`) történő hossznyújtása csomópont-, tengely- és X/Y igazítási segédvonalakkal, élő hosszkijelzéssel, opcionális 90°-os kényszerítéssel.
 - Ablakok és 4 irányba forgatható ajtók elhelyezése falakra, numerikus tulajdonságszerkesztéssel (`cm` vagy `px` mértékegységben).
 - Több fal együttes kijelölése (`Shift` + kattintás vagy kerethúzás), falak két oldalának (A és B oldal) külön színezése és textúrázása (vakolat, tégla, beton, fa, csempe, tapéta).
+- Bekapcsolható építészeti fal-méretvonalak és külső összméretek (`Méretezés: Be / Ki`).
+- **Padló nézet**: külön 2D nézet, amely megmutatja a szint aktuális, tényleges födémterületét, és lehetővé teszi padlórészek hozzáadását (`+`) vagy kivágását (`−`, pl. lépcsőházhoz) a szint falainak megtartásával.
 - Háttérkép (tervrajz) feltöltése és áttetszőségének állítása, valamint alsó szint halvány áttűnése (ghost underlay) és saroktapadás felsőbb emeletek rajzolásához.
-- 20 lépéses visszavonás (`Ctrl+Z`), pan és zoom vezérlés, sötét/világos téma.
+- 20 lépéses visszavonás (`Ctrl+Z`), pan és zoom vezérlés, sötét/világos téma, reszponzív felület (laptop, tablet, mobil töréspontokkal).
 
 ### Bútorok, lépcsők, padlóminták és kültér
 - Öt kategória: **Nappali**, **Konyha**, **Háló**, **Egyéb**, **Kültér**.
+- **Színezhető és textúrázható 3D bútorok**: minden lerakott bútorhoz, lépcsőhöz és kerti objektumhoz egyedi szín és anyagtextúra (szövet, fa, bőr, szálcsiszolt fém, márvány, matt festett) állítható a jobb oldali tulajdonságpanelen.
 - Konyhapultra illeszthető mosogató és főzőlap, könyvespolc, szőnyeg, kerti elemek (lombos fa, fenyő, bokor, hinta, homokozó, pad, kerítés, grill).
 - **Szabadon törhető parametrikus lépcső**: tetszőleges helyen és szögben (`-180°` – `+180°`) beszúrható törések, szakaszonként külön szerkeszthető hossz és szélesség, automatikus pihenőlapokkal.
 - **Padló- és kültéri talajzónák**: egérhúzással kijelölhető burkolati területek (parketta, halszálka, járólap, sakktábla, márvány, beton, illetve kültéren fű, föld, kavics, homok, térkő, kerti tó). A program zárt falak alapján ellenőrzi, hogy belső padló csak falakon belülre, kültéri talaj pedig csak falakon kívülre kerülhessen.
 
 ### 3D nézet és belső séta
 - Három nézetmód: **2D tervrajz**, **Osztott (2D/3D)** állítható elválasztóval, és **3D nézet**.
-- **Külső (orbit) nézet** és **Belső séta (FPS)** mód `WASD` / nyílbillentyűs mozgással, falütközéssel, plafonnal és födémbe vágott lépcsőház-nyílásokkal. A lépcsőkön a karakter folyamatosan fel- és le tud menni a szintek között.
-- Procedurálisan generált 3D fal- és padlótextúrák.
+- Valódi zárt falpoligonokból generált 3D födémek (L/U-alakú emeleteken sem lóg ki felesleges lap), fejtér-tudatos lépcsőház-nyílásokkal, manuális padló-hozzáadással (`+`) és kivágással (`−`), valamint árnyékvető plafonnal.
+- **Külső (orbit) nézet** és **Belső séta (FPS)** mód `WASD` / nyílbillentyűs mozgással, falütközéssel és lépcsőkön történő folyamatos szintváltással.
+- Procedurálisan generált 3D fal-, padló- és bútortextúrák.
 
-### Főmenü, felhőmentés és közös szerkesztés
-- Felhasználói fiókkezelés (regisztráció, bejelentkezés), tervek mentése és betöltése Firestore-ból, automatikus helyi cache és időzített felhőmentés, sablonok, valamint 30 napos lomtár.
+### Főmenü, állapotkezelés, felhőmentés és közös szerkesztés
+- **Egyirányú állapotkezelés**: központi `AppStore` (`dispatch` / `subscribe` / `notify`) csatornákkal a 2D vászon, a 3D színtér, a UI-elemek és a helyi mentés összehangolt frissítésére.
+- Felhasználói fiókkezelés (regisztráció, bejelentkezés), tervek mentése és betöltése Firestore-ból, automatikus helyi cache és időzített felhőmentés üres-vászon felülírás elleni védelemmel, sablonok, valamint 30 napos lomtár.
 - **Valós idejű közös szerkesztés (lobbi)**: meghívó link/kód, elemenkénti szerveroldali zárolás konfliktuskezeléssel, élő munkatárs-kurzorok a 2D vásznon.
 - **Ismerősök és megosztás**: ismerősök felvétele e-mail cím alapján, tervek megosztása és megnyitása a „Közös munkák” fülről.
 
 ### Exportálás
-- **PNG** képmentés (aktuális 2D vagy 3D nézetből).
-- **PDF** mentés (`jsPDF`).
+- **Nagy felbontású (3× HiDPI) PNG** képmentés (aktuális 2D, Osztott 2D/3D vagy 3D nézetből).
+- **Nagy felbontású, veszteségmentes PDF** mentés (`jsPDF`, PNG-beágyazással).
 - **DXF** (AutoCAD R12, `AC1009`) mérnöki CAD export külön rétegekkel (`FALAK`, `ABLAKOK`, `AJTOK`, `BUTOROK`, `MERETEK`, `FELIRATOK`).
 
 ## Technológiai stack
@@ -57,12 +62,13 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
 │   ├── editor-panels.css       # Jobb oldali katalógus, tulajdonság- és lépcsőszerkesztő
 │   ├── collab.css              # Lobbi modál, szinkron jelzők és értesítések
 │   ├── social.css              # Ismerősök, közös munkák és megosztás modál
-│   └── theme.css               # Helyi mentés sáv és sötét téma
+│   ├── theme.css               # Helyi mentés sáv és sötét téma
+│   └── responsive.css          # Reszponzív médiakérdések (laptop, tablet, mobil)
 └── js/
     ├── core/
-    │   ├── state.js            # AppStore állapottér, katalógusok, helyi cache
-    │   ├── helpers.js          # Csomópont-kezelés, tapadás, undo, szintváltás
-    │   ├── room-enclosure.js   # Zárt helyiségek planáris felismerése és zóna-ellenőrzés
+    │   ├── state.js            # AppStore állapottér (dispatch/subscribe), katalógusok, helyi cache
+    │   ├── helpers.js          # Csomópont-kezelés, fal-fogantyúk, tapadás, undo, szintváltás
+    │   ├── room-enclosure.js   # Zárt helyiségek planáris felismerése és 2D/3D födém-poligon motor
     │   └── stair-geometry.js   # Parametrikus lépcső geometria és konvex burok
     ├── auth/
     │   ├── firebase-auth.js    # Firebase init, bejelentkezés, képernyőváltás, sablonok
@@ -96,7 +102,7 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
     │   └── dxf-furniture.js    # Bútorok, lépcsők és kültéri elemek DXF exportja
     ├── view3d/
     │   ├── viewer-core.js      # Three.js inicializálás, világítás, anyagkönyvtár, kamera
-    │   ├── viewer-textures.js  # Procedurális fal- és padlótextúra generátor
+    │   ├── viewer-textures.js  # Procedurális fal-, padló- és bútortextúra generátor
     │   ├── walk-collision.js   # Belső séta ütközésvizsgálat és lépcső-navigáció
     │   ├── walk-controls.js    # FPS kamera vezérlés és módváltás
     │   ├── viewer-architecture.js # 3D falak, ablak- és ajtónyílások

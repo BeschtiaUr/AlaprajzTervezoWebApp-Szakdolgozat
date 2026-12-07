@@ -324,7 +324,7 @@ Object.assign(RealtimeManager, {
             draftStartNode = JSON.parse(JSON.stringify(nodes[currentStartNode]));
         }
 
-        // Összefésülés: a szerver frissítései érvényesülnek, miközben a saját aktívan húzott elemünk sima marad
+        // Szerver frissítések összefésülése az aktívan húzott saját elemmel
         const merged = JSON.parse(JSON.stringify(normalizedFloor));
 
         if (localDraggedData) {
@@ -457,8 +457,11 @@ Object.assign(RealtimeManager, {
             });
         }
 
+        // Régi vagy azonos revíziójú szerver-pillanatkép soha ne írja felül az aktív szerkesztést
+        if (incomingRev <= currentRev) return;
+
         // Saját műveletünk visszhangjára nem kell felülírni a folyamatban lévő helyi rajzot
-        if (isSelfEcho && incomingRev <= currentRev) return;
+        if (isSelfEcho) return;
 
         while (floorPlans.length <= floorIdx) {
             floorPlans.push(this.normalizeFloorData({}));

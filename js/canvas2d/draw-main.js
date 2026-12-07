@@ -22,37 +22,58 @@ function draw() {
 
     ctx.lineCap = 'round';
     if (isShowingPlans) {
-        // Padló- és talajzónák (falak és bútorok alatt)
-        furnitures.forEach((f, index) => {
-            if (!f || typeof isGroundZoneType !== 'function' || !isGroundZoneType(f.type)) return;
-            const isSelected = selectedElement && selectedElement.type === 'furniture' && selectedElement.index === index;
-            const remoteLock = (window.RealtimeManager && RealtimeManager.isInLobby())
-                ? RealtimeManager.getRemoteLockForElement(currentFloor, 'furniture', index)
-                : null;
-            const dims = getFurnitureDimensions(f);
-            if (remoteLock) {
-                ctx.shadowColor = remoteLock.color || '#e74c3c';
-                ctx.shadowBlur = 16;
-                pendingLockTags.push({
-                    x: f.x,
-                    y: f.y - dims.h / 2,
-                    label: remoteLock.name || 'Zárolva',
-                    color: remoteLock.color
-                });
-            } else if (isSelected) {
-                ctx.shadowColor = '#f39c12';
-                ctx.shadowBlur = 14;
-            } else if (index === hoveredFurnitureIndex || index === draggedFurnitureIndex) {
-                ctx.shadowColor = '#ff4444';
-                ctx.shadowBlur = 12;
-            } else {
+        const inFloorView = !!(typeof isFloorEditMode !== 'undefined' && isFloorEditMode);
+
+        // Padló nézetben legelőször kirajzoljuk a jelenleg létező teljes födém/talaj térképet
+        if (inFloorView && typeof drawFloorViewOverlay === 'function') {
+            drawFloorViewOverlay(isDark);
+        }
+
+        // Padló- és talajréteg (Padló nézetben a födém-módosítók látszanak)
+        const getGroundPass = (type) => {
+            if ((typeof isFloorSlabType === 'function') ? isFloorSlabType(type) : (type === 'floor_slab')) return 0;
+            if ((typeof isFloorCutoutType === 'function') ? isFloorCutoutType(type) : (type === 'floor_cutout')) return 2;
+            return 1;
+        };
+        [0, 1, 2].forEach(targetPass => {
+            furnitures.forEach((f, index) => {
+                if (!f || typeof isGroundZoneType !== 'function' || !isGroundZoneType(f.type)) return;
+                const pass = getGroundPass(f.type);
+                if (pass !== targetPass) return;
+                const isFloorModifier = (pass === 0 || pass === 2);
+                // Normál 2D nézetben a (+)/(-) födém-módosító keretek nem zavarják a tervrajzot;
+                // Padló nézetben pedig csak a (+)/(-) módosítók látszanak élesen
+                if (!inFloorView && isFloorModifier) return;
+                if (inFloorView && !isFloorModifier) return;
+                const isSelected = selectedElement && selectedElement.type === 'furniture' && selectedElement.index === index;
+                const remoteLock = (window.RealtimeManager && RealtimeManager.isInLobby())
+                    ? RealtimeManager.getRemoteLockForElement(currentFloor, 'furniture', index)
+                    : null;
+                const dims = getFurnitureDimensions(f);
+                if (remoteLock) {
+                    ctx.shadowColor = remoteLock.color || '#e74c3c';
+                    ctx.shadowBlur = 16;
+                    pendingLockTags.push({
+                        x: f.x,
+                        y: f.y - dims.h / 2,
+                        label: remoteLock.name || 'Zárolva',
+                        color: remoteLock.color
+                    });
+                } else if (isSelected) {
+                    ctx.shadowColor = '#f39c12';
+                    ctx.shadowBlur = 14;
+                } else if (index === hoveredFurnitureIndex || index === draggedFurnitureIndex) {
+                    ctx.shadowColor = '#ff4444';
+                    ctx.shadowBlur = 12;
+                } else {
+                    ctx.shadowBlur = 0;
+                }
+                drawFurnitureItem(f.x, f.y, f.type, f.angle, f.size || 100, false, dims.w, dims.h, f, isSelected);
                 ctx.shadowBlur = 0;
-            }
-            drawFurnitureItem(f.x, f.y, f.type, f.angle, f.size || 100, false, dims.w, dims.h, f, isSelected);
-            ctx.shadowBlur = 0;
+            });
         });
 
-        // KÉSZ FALAK (több fal kijelölés + kétoldalú szín + A/B oldaljelölő)
+        // Kész falak (kétoldali szín és A/B oldaljelölő)
         const pendingSideBadges = [];
         walls.forEach((wall, index) => {
             const start = nodes[wall.startNode];
@@ -262,7 +283,7 @@ function draw() {
             ctx.stroke();
         }
 
-        // ELHELYEZETT BÚTOROK (rétegsorrend: 0 = szőnyeg, 1 = bútorok/pult, 2 = pultra helyezhető csap/főzőlap)
+        // Bútorok rétegsorrendben (szőnyeg < bútor < pult-rátét)
         const getFurnLayer = (f) => {
             const meta = (typeof FURNITURE_CATALOG !== 'undefined' && f) ? FURNITURE_CATALOG[f.type] : null;
             if (meta && meta.isFloorItem) return 0;
@@ -299,7 +320,13 @@ function draw() {
             } else {
                 ctx.shadowBlur = 0;
             }
+            ctx.save();
+            if (inFloorView) {
+                const isStairItem = (typeof isStairType === 'function') && isStairType(f.type);
+                ctx.globalAlpha = isStairItem ? 0.68 : 0.18;
+            }
             drawFurnitureItem(f.x, f.y, f.type, f.angle, f.size || 100, false, dims.w, dims.h, f, isSelected);
+            ctx.restore();
             ctx.shadowBlur = 0;
         });
 
@@ -313,6 +340,10 @@ function draw() {
                 const unitFactor = (window.AppStore && typeof AppStore.getUnitFactor === 'function') ? AppStore.getUnitFactor() : CM_PER_PX;
                 const unitLabel = (window.AppStore && typeof AppStore.getUnitLabel === 'function') ? AppStore.getUnitLabel() : 'cm';
 
+                const isCutoutTool = (typeof isFloorCutoutType === 'function')
+                    ? isFloorCutoutType(selectedFurnitureType)
+                    : (selectedFurnitureType === 'floor_cutout');
+
                 if (zoneDragStart && zoneDragCurrent) {
                     const rx = Math.min(zoneDragStart.x, zoneDragCurrent.x);
                     const ry = Math.min(zoneDragStart.y, zoneDragCurrent.y);
@@ -321,29 +352,47 @@ function draw() {
 
                     ctx.save();
                     if (rw >= 4 && rh >= 4) {
-                        ctx.globalAlpha = zoneDragValid ? 0.68 : 0.42;
-                        drawGroundPattern2D(ctx, pat, rx, ry, rw, rh);
-                        ctx.globalAlpha = 1.0;
-
-                        if (!zoneDragValid) {
-                            ctx.fillStyle = 'rgba(231, 76, 60, 0.25)';
+                        if (isCutoutTool) {
+                            ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
                             ctx.fillRect(rx, ry, rw, rh);
+                            ctx.strokeStyle = '#ef4444';
+                            ctx.lineWidth = 2.2 * invZ;
+                            ctx.setLineDash([7 * invZ, 4 * invZ]);
+                            ctx.strokeRect(rx, ry, rw, rh);
+                            ctx.setLineDash([]);
+                            ctx.strokeStyle = 'rgba(239, 68, 68, 0.65)';
+                            ctx.lineWidth = 1.4 * invZ;
+                            ctx.beginPath();
+                            ctx.moveTo(rx, ry); ctx.lineTo(rx + rw, ry + rh);
+                            ctx.moveTo(rx + rw, ry); ctx.lineTo(rx, ry + rh);
+                            ctx.stroke();
+                        } else {
+                            ctx.globalAlpha = zoneDragValid ? 0.68 : 0.42;
+                            drawGroundPattern2D(ctx, pat, rx, ry, rw, rh);
+                            ctx.globalAlpha = 1.0;
+
+                            if (!zoneDragValid) {
+                                ctx.fillStyle = 'rgba(231, 76, 60, 0.25)';
+                                ctx.fillRect(rx, ry, rw, rh);
+                            }
+                            ctx.strokeStyle = zoneDragValid ? '#3d9b8e' : '#e74c3c';
+                            ctx.lineWidth = 2.2 * invZ;
+                            ctx.setLineDash([7 * invZ, 4 * invZ]);
+                            ctx.strokeRect(rx, ry, rw, rh);
+                            ctx.setLineDash([]);
                         }
-                        ctx.strokeStyle = zoneDragValid ? '#3d9b8e' : '#e74c3c';
-                        ctx.lineWidth = 2.2 * invZ;
-                        ctx.setLineDash([7 * invZ, 4 * invZ]);
-                        ctx.strokeRect(rx, ry, rw, rh);
-                        ctx.setLineDash([]);
 
                         // Élő méret- és érvényességi címke a kihúzott zóna közepén
                         const dimText = `${Math.round(rw * unitFactor)} × ${Math.round(rh * unitFactor)} ${unitLabel}`;
-                        const badgeText = zoneDragValid ? dimText : `${dimText} · ${zoneDragReason || 'Tiltott terület!'}`;
+                        const badgeText = isCutoutTool
+                            ? `Kivágás (-): ${dimText}`
+                            : (zoneDragValid ? dimText : `${dimText} · ${zoneDragReason || 'Tiltott terület!'}`);
                         ctx.translate(rx + rw / 2, ry + rh / 2);
                         ctx.scale(invZ, invZ);
                         ctx.font = '600 11.5px Inter, Segoe UI, sans-serif';
                         const m = ctx.measureText(badgeText);
                         const bw = m.width + 16, bh = 23;
-                        ctx.fillStyle = zoneDragValid ? 'rgba(24, 34, 44, 0.9)' : 'rgba(185, 28, 28, 0.94)';
+                        ctx.fillStyle = (isCutoutTool || !zoneDragValid) ? 'rgba(185, 28, 28, 0.92)' : 'rgba(24, 34, 44, 0.9)';
                         ctx.beginPath();
                         if (typeof ctx.roundRect === 'function') ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 5);
                         else ctx.rect(-bw / 2, -bh / 2, bw, bh);
@@ -359,11 +408,15 @@ function draw() {
                     const snappedHover = (typeof snapGroundZonePoint === 'function') ? snapGroundZonePoint(mousePosition) : mousePosition;
                     const rooms = (typeof getEnclosedWallPolygons === 'function') ? getEnclosedWallPolygons(nodes, walls) : [];
                     const insideNow = (typeof isPointInAnyRoomPoly === 'function') ? isPointInAnyRoomPoly(snappedHover.x, snappedHover.y, rooms) : false;
-                    const cursorValid = (scope === 'indoor') ? insideNow : !insideNow;
-                    const accentCol = cursorValid ? '#3d9b8e' : '#e74c3c';
-                    const hint = cursorValid
-                        ? (scope === 'indoor' ? 'Húzd szét a belső padlót' : 'Húzd szét a kültéri talajt')
-                        : (scope === 'indoor' ? 'Csak zárt falakon belül!' : 'Nem lehet falakon belül!');
+                    const cursorValid = (scope === 'free') ? true : ((scope === 'indoor') ? insideNow : !insideNow);
+                    const accentCol = isCutoutTool ? '#ef4444' : (cursorValid ? '#3d9b8e' : '#e74c3c');
+                    const hint = isCutoutTool
+                        ? 'Húzd szét a kivágandó padlónyílást (-)'
+                        : ((scope === 'free')
+                            ? 'Húzd szét a hozzáadandó padlót (+)'
+                            : (cursorValid
+                                ? (scope === 'indoor' ? 'Húzd szét a belső padlót' : 'Húzd szét a kültéri talajt')
+                                : (scope === 'indoor' ? 'Csak zárt falakon belül!' : 'Nem lehet falakon belül!')));
 
                     ctx.save();
                     ctx.strokeStyle = accentCol;
@@ -397,8 +450,8 @@ function draw() {
             }
         }
 
-        // Piros csomópontok
-        if (currentTool === 'walls' || currentTool === 'select') {
+        // Piros csomópontok (Padló nézetben elrejtve, hogy a talaj és falak maradjanak fókuszban)
+        if (!inFloorView && (currentTool === 'walls' || currentTool === 'select')) {
             ctx.fillStyle = '#ff0000';
             nodes.forEach(node => {
                 ctx.beginPath();
@@ -408,10 +461,17 @@ function draw() {
         }
 
         // Tapadási segédvonalak és aktuális falhossz kijelzése
-        drawSnapGuidesAndMeasurements(canEditLocally);
+        if (!inFloorView) {
+            drawSnapGuidesAndMeasurements(canEditLocally);
+        }
+
+        // Kijelölt fal végponti nyújtó nyilai
+        if (!inFloorView && typeof drawSelectedWallHandles === 'function') {
+            drawSelectedWallHandles(canEditLocally);
+        }
 
         // Építészeti méretvonalak, nyílászáró-méretek és helyiség-alapterületek
-        if (typeof drawArchitecturalDimensions === 'function') {
+        if (!inFloorView && typeof drawArchitecturalDimensions === 'function') {
             drawArchitecturalDimensions(isDark);
         }
 
@@ -461,7 +521,7 @@ function draw() {
             ctx.restore();
         }
 
-        // TÁVOLI ZÁROLÁS CÍMKÉK (A legfelső rétegen, hogy minden esetben olvashatóak legyenek)
+        // Távoli zárolás címkék legfelül
         pendingLockTags.forEach(tag => {
             drawLockTag(tag.x, tag.y, tag.label, tag.color);
         });

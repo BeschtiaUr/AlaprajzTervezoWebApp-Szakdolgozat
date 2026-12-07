@@ -25,7 +25,7 @@ const FLOOR_PATTERNS = {
     water:       { label: 'Víz / kerti tó',      color: '#4ea8de', scope: 'outdoor' }
 };
 
-// Öt fő bútorkategória (Nappali, Konyha, Háló, Egyéb, Kültér) és alapértelmezett méreteik (pixelben, 1 px = 2 cm)
+// Bútorkatalógus és alapméretek pixelben (1 px = 2 cm)
 const FURNITURE_CATALOG = {
     // Nappali
     sofa:            { category: 'living',  label: 'Kanapé',             w: 100, h: 50 },
@@ -48,7 +48,11 @@ const FURNITURE_CATALOG = {
     wardrobe:        { category: 'bedroom', label: 'Gardróbszekrény',    w: 90,  h: 30 },
     nightstand:      { category: 'bedroom', label: 'Éjjeliszekrény',     w: 24,  h: 22 },
 
-    // EGYÉB
+    // Födém-módosítók (Padló nézet)
+    floor_slab:      { category: 'structural', label: 'Padló hozzáadás (+)', w: 200, h: 160, isGroundZone: true, isFloorSlab: true, zoneScope: 'free', defaultPattern: 'smooth' },
+    floor_cutout:    { category: 'structural', label: 'Padló kivágás (-)',   w: 100, h: 140, isGroundZone: true, isFloorCutout: true, zoneScope: 'free', defaultPattern: 'smooth' },
+
+    // Egyéb
     floor_zone:      { category: 'other',   label: 'Belső padló zóna',   w: 160, h: 140, isGroundZone: true, zoneScope: 'indoor',  defaultPattern: 'parquet' },
     stairs:          { category: 'other',   label: 'Lépcső',             w: 50,  h: 130 },
     bathtub:         { category: 'other',   label: 'Fürdőkád',           w: 85,  h: 38 },
@@ -56,7 +60,7 @@ const FURNITURE_CATALOG = {
     desk:            { category: 'other',   label: 'Íróasztal',          w: 70,  h: 35 },
     plant:           { category: 'other',   label: 'Szobanövény',        w: 25,  h: 25 },
 
-    // KÜLTÉR (talajok + kerti elemek)
+    // Kültér (talajok és kerti elemek)
     zone_grass:      { category: 'outdoor', label: 'Fű (gyep)',          w: 180, h: 140, isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'grass' },
     zone_soil:       { category: 'outdoor', label: 'Föld / ágyás',       w: 120, h: 90,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'soil' },
     zone_gravel:     { category: 'outdoor', label: 'Kavicsos út',        w: 160, h: 80,  isGroundZone: true, zoneScope: 'outdoor', defaultPattern: 'gravel' },
@@ -134,7 +138,9 @@ const AppStore = {
             isNinetyDegreeMode: false,
             isShowingPlans: true,
             showLowerFloorGhost: false,
-            showDimensions: false
+            showDimensions: false,
+            isFloorEditMode: false,
+            floorEditSubTool: "cut"
         },
 
         viewport: {
@@ -160,6 +166,8 @@ const AppStore = {
             draggedWallIndex: null,
             hoveredWallIndex: null,
             maybeDraggingWallIndex: null,
+            hoveredWallHandle: null,
+            draggedWallEndpoint: null,
             mouseDownPos: { x: 0, y: 0 },
             lastMousePos: { x: 0, y: 0 },
             hoveredFurnitureIndex: null,
@@ -206,7 +214,15 @@ const AppStore = {
     listeners: {
         ui: [],
         canvas: [],
+        scene3d: [],
+        persistence: [],
         all: []
+    },
+    lastAction: null,
+    _dispatchDepth: 0,
+
+    getState() {
+        return this.state;
     },
 
     subscribe(channel, callback) {
@@ -217,20 +233,113 @@ const AppStore = {
         };
     },
 
-    notify(channel = 'all') {
-        if (channel === 'ui' || channel === 'all') {
-            this.listeners.ui.forEach(cb => cb(this.state));
+    notify(channels = 'all', action = null) {
+        const list = Array.isArray(channels) ? channels : [channels];
+        const targetSet = new Set();
+        list.forEach(ch => {
+            if (ch === 'all') {
+                ['ui', 'canvas', 'scene3d'].forEach(k => targetSet.add(k));
+            } else if (this.listeners[ch]) {
+                targetSet.add(ch);
+            }
+        });
+        targetSet.forEach(ch => {
+            (this.listeners[ch] || []).forEach(cb => cb(this.state, action));
+        });
+        (this.listeners.all || []).forEach(cb => cb(this.state, action));
+    },
+
+    // Egyirányú állapotkezelés: dispatch -> state frissítés -> subscribe értesítés
+    dispatch(type, payload = {}) {
+        if (this._dispatchDepth > 4) return this.state;
+        this._dispatchDepth++;
+        const action = { type, payload: payload || {}, timestamp: Date.now() };
+        this.lastAction = action;
+
+        try {
+            let channels = [];
+            switch (type) {
+                case 'TOGGLE_NINETY_DEGREE':
+                    this.state.editor.isNinetyDegreeMode = !this.state.editor.isNinetyDegreeMode;
+                    channels = ['ui', 'canvas'];
+                    break;
+                case 'TOGGLE_SHOW_PLANS':
+                    this.state.editor.isShowingPlans = !this.state.editor.isShowingPlans;
+                    channels = ['ui', 'canvas'];
+                    break;
+                case 'TOGGLE_DIMENSIONS':
+                    this.state.editor.showDimensions = !this.state.editor.showDimensions;
+                    channels = ['ui', 'canvas'];
+                    break;
+                case 'SET_BG_OPACITY':
+                    this.state.project.bgOpacity = Math.max(0, Math.min(1, parseFloat(payload.opacity) || 0));
+                    channels = ['ui', 'canvas'];
+                    break;
+                case 'SET_WALL_THICKNESS':
+                    this.state.editor.wallThickness = Math.max(4, parseInt(payload.thickness, 10) || 20);
+                    channels = ['ui', 'canvas'];
+                    break;
+                case 'SET_WALL_HEIGHT':
+                    this.state.editor.wallHeight = Math.max(50, Math.min(250, Number(payload.heightPx) || 135));
+                    channels = ['ui', 'scene3d', 'persistence'];
+                    break;
+                case 'SET_FURNITURE_SIZE':
+                    this.state.editor.furnitureSize = Math.max(40, Math.min(200, parseInt(payload.size, 10) || 100));
+                    channels = ['ui', 'canvas'];
+                    break;
+                case 'SET_SHOW_ALL_FLOORS_3D':
+                    this.state.editor.showAllFloors3D = !!payload.enabled;
+                    channels = ['scene3d'];
+                    break;
+                case 'SELECT_ELEMENT': {
+                    const { elemType, index, wallIndices } = payload;
+                    this.state.interaction.selectedWallIndices = Array.isArray(wallIndices) ? wallIndices : [];
+                    this.state.interaction.selectedElement = {
+                        type: elemType || null,
+                        index: (index !== undefined && index !== null) ? index : null
+                    };
+                    channels = ['ui', 'canvas', 'scene3d'];
+                    break;
+                }
+                case 'SELECT_WALLS': {
+                    const list = Array.isArray(payload.indices) ? payload.indices : [];
+                    this.state.interaction.selectedWallIndices = list;
+                    this.state.interaction.selectedElement = list.length > 0
+                        ? { type: 'wall', index: list[list.length - 1] }
+                        : { type: null, index: null };
+                    channels = ['ui', 'canvas', 'scene3d'];
+                    break;
+                }
+                case 'CLEAR_SELECTION':
+                    this.state.interaction.selectedElement = { type: null, index: null };
+                    this.state.interaction.selectedWallIndices = [];
+                    this.state.interaction.boxSelectStart = null;
+                    this.state.interaction.boxSelectCurrent = null;
+                    channels = ['ui', 'canvas', 'scene3d'];
+                    break;
+                case 'SCENE_MUTATED':
+                    this._editVersion++;
+                    channels = ['canvas', 'scene3d'];
+                    if (payload.updateUI) channels.push('ui');
+                    if (payload.saveCache !== false) channels.push('persistence');
+                    break;
+                default:
+                    channels = payload.channels || ['all'];
+                    break;
+            }
+            if (channels.length > 0) {
+                this.notify(channels, action);
+            }
+        } finally {
+            this._dispatchDepth--;
         }
-        if (channel === 'canvas' || channel === 'all') {
-            this.listeners.canvas.forEach(cb => cb(this.state));
-        }
-        this.listeners.all.forEach(cb => cb(this.state));
+        return this.state;
     },
 
     setState(sliceName, partialState, notifyChannel = 'all') {
         if (this.state[sliceName]) {
             Object.assign(this.state[sliceName], partialState);
-            this.notify(notifyChannel);
+            this.notify(notifyChannel, { type: `SET_${sliceName.toUpperCase()}`, payload: partialState, timestamp: Date.now() });
         }
     },
 
@@ -285,6 +394,8 @@ const AppStore = {
             draggedWallIndex: null,
             hoveredWallIndex: null,
             maybeDraggingWallIndex: null,
+            hoveredWallHandle: null,
+            draggedWallEndpoint: null,
             hoveredFurnitureIndex: null,
             draggedFurnitureIndex: null,
             hoveredDoorIndex: null,
@@ -294,14 +405,28 @@ const AppStore = {
         });
     },
 
+    _editVersion: 0,
+    _isLoadingPlan: false,
+    _cloudSaveInFlight: false,
+    _lastKnownNonEmptyPlanId: null,
+
     // Böngésző cache (automatikus helyi mentés és visszaállítás)
     saveToLocalCache() {
         try {
-            // Csak akkor mentünk, ha a szerkesztő aktív
+            // Csak akkor mentünk, ha a szerkesztő aktív és nem zajlik betöltés
             if (this.state.navigation.activeScreen !== 'editor') return;
+            if (this._isLoadingPlan) return;
 
             const currentFloorIdx = this.state.project.currentFloor || 0;
-            const syncedFloors = JSON.parse(JSON.stringify(this.state.project.floorPlans || []));
+            const syncedFloors = JSON.parse(JSON.stringify(this.state.project.floorPlans || [])).map(fl => ({
+                nodes: Array.isArray(fl && fl.nodes) ? fl.nodes : [],
+                walls: Array.isArray(fl && fl.walls) ? fl.walls : [],
+                windows: Array.isArray(fl && fl.windows) ? fl.windows : [],
+                doors: Array.isArray(fl && fl.doors) ? fl.doors : [],
+                furnitures: Array.isArray(fl && fl.furnitures) ? fl.furnitures : [],
+                floorPattern: (fl && typeof fl.floorPattern === 'string') ? fl.floorPattern : 'smooth',
+                historyStack: []
+            }));
             const curPattern = (syncedFloors[currentFloorIdx] && syncedFloors[currentFloorIdx].floorPattern) || 'smooth';
             syncedFloors[currentFloorIdx] = {
                 nodes: JSON.parse(JSON.stringify(this.state.editor.nodes)),
@@ -316,7 +441,13 @@ const AppStore = {
             const hasAnyContent = syncedFloors.some(
                 f => (f.walls && f.walls.length > 0) || (f.furnitures && f.furnitures.length > 0)
             );
-            if (!hasAnyContent && !this.state.project.currentPlanId) return;
+            // Ne írjuk felül a meglévő helyi cache-t üres vászonnal
+            if (!hasAnyContent) return;
+
+            this._editVersion++;
+            if (this.state.project.currentPlanId) {
+                this._lastKnownNonEmptyPlanId = this.state.project.currentPlanId;
+            }
 
             const nowStr = new Date().toLocaleTimeString('hu-HU');
             const payload = {
@@ -329,6 +460,7 @@ const AppStore = {
                 wallHeight: this.state.editor.wallHeight || 135,
                 bgOpacity: this.state.project.bgOpacity,
                 isCloudSynced: false,
+                editVersion: this._editVersion,
                 savedAt: Date.now(),
                 savedAtTime: nowStr
             };
@@ -356,7 +488,12 @@ const AppStore = {
         localStorage.removeItem(LOCAL_CACHE_KEY);
     },
 
-    markCloudSynced() {
+    markCloudSynced(savedVersion = null) {
+        // Ha mentés közben már történt újabb szerkesztés, ne jelöljük szinkronizáltnak
+        if (savedVersion !== null && savedVersion !== this._editVersion) {
+            this.state.project.isCloudSynced = false;
+            return false;
+        }
         this.state.project.isCloudSynced = true;
         try {
             const raw = localStorage.getItem(LOCAL_CACHE_KEY);
@@ -368,6 +505,7 @@ const AppStore = {
                 localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(parsed));
             }
         } catch (e) { /* ignore */ }
+        return true;
     },
 
     applyTheme() {
@@ -454,6 +592,8 @@ const stateMappings = {
     isShowingPlans: ['editor', 'isShowingPlans'],
     showLowerFloorGhost: ['editor', 'showLowerFloorGhost'],
     showDimensions: ['editor', 'showDimensions'],
+    isFloorEditMode: ['editor', 'isFloorEditMode'],
+    floorEditSubTool: ['editor', 'floorEditSubTool'],
     zoomFactor: ['viewport', 'zoomFactor'],
     cameraOffset: ['viewport', 'cameraOffset'],
     isPanning: ['viewport', 'isPanning'],
@@ -473,6 +613,8 @@ const stateMappings = {
     draggedWallIndex: ['interaction', 'draggedWallIndex'],
     hoveredWallIndex: ['interaction', 'hoveredWallIndex'],
     maybeDraggingWallIndex: ['interaction', 'maybeDraggingWallIndex'],
+    hoveredWallHandle: ['interaction', 'hoveredWallHandle'],
+    draggedWallEndpoint: ['interaction', 'draggedWallEndpoint'],
     mouseDownPos: ['interaction', 'mouseDownPos'],
     lastMousePos: ['interaction', 'lastMousePos'],
     hoveredFurnitureIndex: ['interaction', 'hoveredFurnitureIndex'],

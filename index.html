@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="css/collab.css">
     <link rel="stylesheet" href="css/social.css">
     <link rel="stylesheet" href="css/theme.css">
+    <link rel="stylesheet" href="css/responsive.css">
 
     <!-- Firebase & jsPDF -->
     <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
@@ -192,32 +193,50 @@
                     <div class="help-card">
                         <h3>2D / 3D gyorsbillentyűk és vezérlés</h3>
                         <ul class="shortcut-list">
-                            <li><kbd>Bal klikk (2D)</kbd> <span>Elem kijelölése vagy új fal/nyílászáró/bútor lerakása</span></li>
-                            <li><kbd>Bal klikk + húzás (3D)</kbd> <span>Külső nézet: épületmodell forgatása</span></li>
-                            <li><kbd>Jobb klikk + húzás (3D)</kbd> <span>Külső nézet: kamera eltolása</span></li>
-                            <li><kbd>Görgő (3D)</kbd> <span>Külső nézet: közelítés / távolítás</span></li>
-                            <li><kbd>W A S D</kbd> / <kbd>Nyilak</kbd> <span>Belső séta: mozgás a helyiségekben (+ Shift: futás)</span></li>
-                            <li><kbd>Középső egérgomb (2D)</kbd> <span>Rajzvászon mozgatása</span></li>
+                            <li><kbd>Bal klikk (2D)</kbd> <span>Elem kijelölése, fal/nyílászáró/bútor lerakása vagy padlózóna széthúzása</span></li>
+                            <li><kbd>Shift + klikk / kerethúzás</kbd> <span>Több fal egyidejű kijelölése közös színezéshez, textúrázáshoz</span></li>
+                            <li><kbd>Fal végponti nyilak (↔)</kbd> <span>Kijelölt fal hosszának és végpontjának nyújtása egérrel</span></li>
+                            <li><kbd>Középső gomb / Ctrl + görgő</kbd> <span>2D vászon mozgatása (pan) és nagyítása (zoom)</span></li>
+                            <li><kbd>Bal / jobb klikk + húzás (3D)</kbd> <span>Külső nézet: modell forgatása és kamera eltolása</span></li>
+                            <li><kbd>W A S D</kbd> / <kbd>Nyilak</kbd> <span>Belső séta: közlekedés szinteken és lépcsőkön (+ Shift: futás)</span></li>
                             <li><kbd>R</kbd> <span>Bútor 45°-os forgatása / ajtó nyitásirány váltása</span></li>
                             <li><kbd>Ctrl</kbd> + <kbd>Z</kbd> <span>Utolsó művelet visszavonása (20 lépésig)</span></li>
-                            <li><kbd>Delete</kbd> / <kbd>Backspace</kbd> <span>Kijelölt vagy kurzor alatti elem törlése</span></li>
+                            <li><kbd>Delete</kbd> / <kbd>Esc</kbd> <span>Elem törlése / rajzolás vagy Padló nézet megszakítása</span></li>
                         </ul>
                     </div>
 
                     <div class="help-card">
-                        <h3>3D nézet és osztott képernyő</h3>
+                        <h3>Építészeti eszközök és többszintes tervezés</h3>
                         <div class="workflow-steps">
                             <div class="step-item">
-                                <strong>1. Osztott 2D/3D képernyő</strong>
-                                <p>Az <em>Osztott (2D/3D)</em> nézetben egyszerre szerkeszthetsz 2D-ben és követheted a változásokat 3D-ben. A két panel aránya a középső elválasztóval állítható.</p>
+                                <strong>1. Falak kétoldali (A/B) burkolása és segédvonalak</strong>
+                                <p>Kijelölt falaknál a <em>Mindkét / A oldal / B oldal</em> választóval külön állítható a belső és külső falszín és textúra. Falrajzolásnál, mozgatásnál és végpont-nyújtásnál mágneses segédvonalak segítik a pontos illesztést.</p>
                             </div>
                             <div class="step-item">
-                                <strong>2. Nyílászárók és 3D bútorok</strong>
-                                <p>Az ajtók és ablakok kivágásai automatikusan megjelennek a 3D falakban, a lerakott bútorszimbólumok pedig térbeli modellekként jelennek meg.</p>
+                                <strong>2. Többszakaszos lépcsők, alsó szint áttűnés és Padló nézet</strong>
+                                <p>A lépcsőhöz tetszőleges számú törés és szög adható a tulajdonságpanelen. Emeleten az <em>Alsó szint halványan</em> nézet segíti a falak és lépcsők illesztését, a <em>Padló nézet</em> pedig megmutatja az aktuális födémet és lehetővé teszi padlórészek hozzáadását (+) vagy kivágását (−).</p>
                             </div>
                             <div class="step-item">
-                                <strong>3. Helyi mentés</strong>
-                                <p>A szerkesztés közbeni módosítások automatikusan elmentődnek a böngésző helyi tárhelyébe.</p>
+                                <strong>3. 3D bútorok színezése, padló- és kültéri zónák</strong>
+                                <p>A bútorok forgathatók, átméretezhetők, egyedi színnel és 3D anyagtextúrával (szövet, fa, bőr, fém, márvány) láthatók el. A belső padló- és kültéri talajzónák (fű, térkő, kavics, kerti tó) egérhúzással rajzolhatók.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="help-card">
+                        <h3>Export, méretezés és közös szerkesztés</h3>
+                        <div class="workflow-steps">
+                            <div class="step-item">
+                                <strong>1. Építészeti méretezés kapcsoló</strong>
+                                <p>A bal oldali <em>Méretezés: Be / Ki</em> gombbal bekapcsolhatók a falak és külső összméretek hivatalos jellegű méretvonalai a 2D alaprajzon.</p>
+                            </div>
+                            <div class="step-item">
+                                <strong>2. Nagy felbontású PNG, PDF és mérnöki DXF export</strong>
+                                <p>A tervek 3× nagy felbontású PNG képként, veszteségmentes PDF dokumentumként, valamint rétegekre bontott AutoCAD <em>DXF</em> fájlként is letölthetők.</p>
+                            </div>
+                            <div class="step-item">
+                                <strong>3. Mentés és valós idejű közös lobbi</strong>
+                                <p>A módosítások folyamatosan mentődnek helyi gyorsítótárba és felhőbe is. A <em>Közös lobbi</em> és a <em>Közös munkák</em> segítségével többen egyszerre, élő kurzorokkal és elemzárolással szerkeszthetitek ugyanazt a tervet.</p>
                             </div>
                         </div>
                     </div>
@@ -315,6 +334,7 @@
 
                 <button id="isDrawingBtn" class="isDrawing-btn active">Tervrajz látható: Be</button>
                 <button id="toggleDimensionsBtn" class="isDrawing-btn" title="Falak méretvonalainak és külső összméreteinek megjelenítése">Méretezés: Ki</button>
+                <button id="toggleFloorViewBtn" class="isDrawing-btn" title="Padló nézet: megmutatja, jelenleg hol van talaj/födém a szinten, és lehetővé teszi hozzáadását vagy kivágását">Padló nézet: Ki</button>
 
                 <div class="sidebar-section-divider"></div>
             </div>
@@ -395,6 +415,13 @@
             <div class="canvas-container mode-2d" id="canvasContainer">
                 <div id="pane-2d" class="viewport-pane pane-2d">
                     <div class="viewport-badge badge-2d">2D szerkesztő</div>
+                    <div id="floorEditFloatingBar" class="floor-edit-bar" style="display: none;">
+                        <span class="floor-edit-label">Padló nézet</span>
+                        <button id="floorModeAddBtn" class="floor-edit-btn add" title="Padlórész hozzáadása húzással (+)">+ Hozzáadás</button>
+                        <button id="floorModeCutBtn" class="floor-edit-btn cut" title="Padlórész kivágása / elvétele húzással (-)">− Elvétel</button>
+                        <button id="floorModeSelectBtn" class="floor-edit-btn" title="Meglévő padló-hozzáadás vagy kivágás kijelölése, áthelyezése, törlése">Kijelölés</button>
+                        <button id="floorModeCloseBtn" class="floor-edit-btn close" title="Kilépés a Padló nézetből">Kész</button>
+                    </div>
                     <div id="collabReadOnlyBanner" class="collab-readonly-banner" style="display: none;">
                         <span>Közös szerkesztés jelenleg csak 2D Tervrajz módban aktív</span>
                         <button id="switchTo2DFromBannerBtn" class="mini-banner-btn">Váltás 2D módra</button>
@@ -551,6 +578,35 @@
                         </div>
                         <label>Forgatási szög (°)</label>
                         <input type="number" id="inputFurnAngleDeg" min="-360" max="360" step="5">
+
+                        <!-- 3D / 2D bútor szín és anyag-textúra választó -->
+                        <div id="propFurnAppearanceFields" class="prop-group" style="display: none;">
+                            <div class="prop-label-row">
+                                <label>Bútor színe</label>
+                                <button type="button" id="resetFurnAppearanceBtn" class="prop-reset-link" title="Eredeti bútorszín és anyag visszaállítása">Alapértelmezett</button>
+                            </div>
+                            <div class="wall-color-row">
+                                <input type="color" id="inputFurnColor" value="#c89d7c" class="wall-color-picker" title="Egyedi bútorszín">
+                                <div class="wall-color-swatches">
+                                    <button type="button" class="furn-color-swatch color-swatch" data-color="#3b6e8c" style="background:#3b6e8c;" title="Mélykék"></button>
+                                    <button type="button" class="furn-color-swatch color-swatch" data-color="#5c8a68" style="background:#5c8a68;" title="Olívazöld"></button>
+                                    <button type="button" class="furn-color-swatch color-swatch" data-color="#c85a44" style="background:#c85a44;" title="Terrakotta"></button>
+                                    <button type="button" class="furn-color-swatch color-swatch" data-color="#d2b48c" style="background:#d2b48c;" title="Meleg tölgy"></button>
+                                    <button type="button" class="furn-color-swatch color-swatch" data-color="#7c563b" style="background:#7c563b;" title="Dióbarna"></button>
+                                    <button type="button" class="furn-color-swatch color-swatch" data-color="#3a424d" style="background:#3a424d;" title="Antracit"></button>
+                                </div>
+                            </div>
+                            <label>Bútor anyaga / textúrája</label>
+                            <select id="inputFurnTexture" class="prop-select">
+                                <option value="default">Alapértelmezett anyag</option>
+                                <option value="fabric">Szövet / kárpit</option>
+                                <option value="wood">Fa erezet</option>
+                                <option value="leather">Bőr</option>
+                                <option value="metal">Szálcsiszolt fém</option>
+                                <option value="marble">Márvány / kő</option>
+                                <option value="smooth">Matt festett</option>
+                            </select>
+                        </div>
 
                         <!-- Padló / talaj zóna minta választó -->
                         <div id="propFloorPatternField" class="prop-group" style="display: none;">

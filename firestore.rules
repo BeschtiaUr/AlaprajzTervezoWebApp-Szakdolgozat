@@ -1,8 +1,6 @@
 rules_version = '2';
 
-// ===============================================================
-// Assumed Data Model
-// ===============================================================
+// Adatmodell áttekintés
 //
 // Collection: users
 // Document ID: user UID (list denied; get allowed for authenticated users for friend presence)
@@ -59,18 +57,14 @@ rules_version = '2';
 // Document ID: lobbyId (8-char invite code, e.g. AB12-CD34; listing denied)
 // Subcollections:
 //   - participants/{participantUid}
-//   - cursors/{participantUid} (12. hét: valós idejű egérpozíció és név a 2D vásznon)
+//   - cursors/{participantUid} (valós idejű egérpozíció és név a 2D vásznon)
 //   - floors/{floorDocId}
 //   - floorLocks/{floorDocId}
-//
-// ===============================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ===============================================================
-    // Helper Functions
-    // ===============================================================
+    // Segédfüggvények
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -118,9 +112,7 @@ service cloud.firestore {
       return lobbyExists(lobbyId) && getLobby(lobbyId).data.status == 'active';
     }
 
-    // ===============================================================
-    // Domain Validators (Used in BOTH create and update rules)
-    // ===============================================================
+    // Dokumentum-validátorok (létrehozásnál és frissítésnél egyaránt)
     function isValidUserProfile(data, uid) {
       return data.keys().hasOnly([
                'uid', 'displayName', 'color', 'isOnline',
@@ -289,13 +281,14 @@ service cloud.firestore {
 
     function isValidFloorPayload(payload) {
       return payload is map &&
-             payload.keys().hasOnly(['nodes', 'walls', 'windows', 'doors', 'furnitures', 'historyStack']) &&
+             payload.keys().hasOnly(['nodes', 'walls', 'windows', 'doors', 'furnitures', 'floorPattern', 'historyStack']) &&
              payload.keys().hasAll(['nodes', 'walls', 'windows', 'doors', 'furnitures', 'historyStack']) &&
              payload.nodes is list && payload.nodes.size() <= 1000 &&
              payload.walls is list && payload.walls.size() <= 1000 &&
              payload.windows is list && payload.windows.size() <= 500 &&
              payload.doors is list && payload.doors.size() <= 500 &&
              payload.furnitures is list && payload.furnitures.size() <= 500 &&
+             (!('floorPattern' in payload) || (payload.floorPattern is string && payload.floorPattern.size() >= 1 && payload.floorPattern.size() <= 24)) &&
              payload.historyStack is list && payload.historyStack.size() == 0;
     }
 
@@ -326,9 +319,7 @@ service cloud.firestore {
              doc.updatedAt is timestamp;
     }
 
-    // ===============================================================
-    // Collection Rules
-    // ===============================================================
+    // Gyűjtemény-szabályok
 
     // 0/a. Felhasználói jelenlét-profilok (PII-mentes, listázás tiltva)
     match /users/{uid} {
@@ -350,7 +341,7 @@ service cloud.firestore {
       allow delete: if isOwnEmailKey(emailKey) && resource.data.uid == request.auth.uid;
     }
 
-    // 0/c. Ismerősök és ismerősnek jelölések (12. hét)
+    // 0/c. Ismerősök és ismerősnek jelölések
     match /friendships/{pairId} {
       allow read: if isAuthenticated() && request.auth.uid in resource.data.users;
 
@@ -375,7 +366,7 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && request.auth.uid in resource.data.users;
     }
 
-    // 1. Saját és megosztott alaprajzok (12. hét: sharedWith ACL támogatás)
+    // 1. Saját és megosztott alaprajzok (sharedWith jogosultságkezeléssel)
     match /floorplans/{planId} {
       // A list query-k statikus bizonyíthatósága miatt a sharedWith tagság önmagában jogosít olvasásra
       allow read: if isAuthenticated() &&
@@ -423,7 +414,7 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
 
-    // 2. Link alapú és megosztott közös szerkesztői lobbik (10–12. hét)
+    // 2. Link alapú és megosztott közös szerkesztői lobbik
     match /lobbies/{lobbyId} {
       // Listázás tiltva: csak a meghívó link/kód birtokában kérhető le egy adott lobbi
       allow list: if false;
@@ -457,7 +448,7 @@ service cloud.firestore {
                          (isOwner(participantUid) || getLobby(lobbyId).data.hostUid == request.auth.uid);
       }
 
-      // 2/b. 12. hét: Élő kurzor-jelenlét a 2D vásznon (csak saját kurzor írható)
+      // 2/b. Élő kurzor-jelenlét a 2D vásznon (csak saját kurzor írható)
       match /cursors/{participantUid} {
         allow read: if isAuthenticated() && lobbyExists(lobbyId);
         allow create: if isOwner(participantUid) &&

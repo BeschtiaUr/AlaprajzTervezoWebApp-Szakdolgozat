@@ -73,7 +73,7 @@ Object.assign(RealtimeManager, {
                 }
             }
 
-            // Fal <-> Nyílászáró reláció ütközés (ne lehessen falat mozgatni/törölni, ha rajta ajtót/ablakot szerkesztenek, és fordítva)
+            // Fal és nyílászáró közötti zárolási ütközés ellenőrzése
             if (wallId) {
                 if (targetType === 'wall' && (lock.type === 'window' || lock.type === 'door') && lock.wallId === wallId) {
                     return lock;
@@ -263,9 +263,14 @@ Object.assign(RealtimeManager, {
                 if (this._pendingDragOp) {
                     this.flushPendingDragSync();
                 }
+            } else if (result && result.holder && result.holder.uid !== this.getMyUid()) {
+                // Valódi ütközés: a szerver egy másik felhasználónak adta a zárat
+                this.handleDragLockConflict(floorIdx, result.holder);
             } else {
-                // Ütközés: a szerver a másik felhasználónak adta a zárat
-                this.handleDragLockConflict(floorIdx, result ? result.holder : null);
+                // Hálózati / átmeneti hiba esetén NE állítsuk vissza a vásznat korábbi mentésre
+                this.stopLockRenewal();
+                this.setCollabState({ myActiveLock: null });
+                this._preDragSnapshot = null;
             }
         });
 
@@ -293,8 +298,8 @@ Object.assign(RealtimeManager, {
             lastSyncMessage: `Konfliktus feloldva (${holderName} zárolása érvényesült)`
         });
 
-        // Visszaállás a hiteles szerverállapotra (vagy a húzás előtti tiszta pillanatképre)
-        const authoritative = this._serverFloors[floorIdx] || this._preDragSnapshot;
+        // Csak az aktuális húzás előtti állapotra állunk vissza
+        const authoritative = this._preDragSnapshot || this._serverFloors[floorIdx];
         if (authoritative && floorIdx === currentFloor) {
             this.applyFloorToLiveGlobals(this.normalizeFloorData(authoritative), false);
             if (typeof draw === 'function') draw();

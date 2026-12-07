@@ -60,6 +60,29 @@
     grid-column: 1 / -1;
 }
 
+.prop-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+}
+
+.prop-reset-link {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: #67d3c3;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.prop-reset-link:hover {
+    color: #a7f3e7;
+}
+
 .floor-pattern-box {
     display: flex;
     flex-direction: column;

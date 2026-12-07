@@ -193,7 +193,7 @@ Object.assign(RealtimeManager, {
                 return false;
             }
 
-            // A legfrissebb élő szintek betöltése a floors alkollekcióból (később csatlakozók is a legújabb rajzot kapják)
+            // Legfrissebb szintek betöltése a floors alkollekcióból
             const [floorsSnap, locksSnap] = await Promise.all([
                 lobbyRef.collection('floors').get(),
                 lobbyRef.collection('floorLocks').get()

@@ -209,12 +209,16 @@ function isPointInAnyRoomPoly(px, py, rooms) {
     return false;
 }
 
-// Ellenőrzi, hogy egy forgatott/tengelypárhuzamos padló- vagy kültéri talajzóna megfelel-e a fal-szabálynak:
+// Zóna fal-szabály ellenőrzése (indoor / outdoor / free)
 // 'indoor': teljes egészében zárt falakon belül kell lennie
 // 'outdoor': sehol sem lóghat be zárt falakon belülre (és nem foglalhat magába zárt helyiséget sem)
 function validateGroundZonePlacement(rect, scope, srcNodes = nodes, srcWalls = walls) {
     if (!rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.y) || rect.w < 4 || rect.h < 4) {
         return { valid: false, reason: 'Túl kicsi kijelölt terület!' };
+    }
+    // Önálló talaj / födém bárhová elhelyezhető, falaktól teljesen függetlenül
+    if (scope === 'free') {
+        return { valid: true, reason: '' };
     }
     const rooms = getEnclosedWallPolygons(srcNodes, srcWalls);
 
@@ -264,7 +268,7 @@ function validateGroundZonePlacement(rect, scope, srcNodes = nodes, srcWalls = w
         return { valid: true, reason: '' };
     }
 
-    // scope === 'outdoor': egyetlen belső mintapont sem lehet helyiségben, és egyetlen helyiség sem lehet a kültéri zónában
+    // Kültéri zóna nem lóghat be zárt helyiségbe
     for (let ix = 0; ix <= nx; ix++) {
         const lx = -hw + (ix / nx) * (hw * 2);
         for (let iy = 0; iy <= ny; iy++) {
@@ -285,4 +289,285 @@ function validateGroundZonePlacement(rect, scope, srcNodes = nodes, srcWalls = w
         }
     }
     return { valid: true, reason: '' };
+}
+
+// Közös 2D/3D födém-poligon műveletek (Padló nézet és 3D födém egységes számításához)
+function floorPolySignedArea2D(poly) {
+    if (!poly || poly.length < 3) return 0;
+    let a2 = 0;
+    for (let i = 0; i < poly.length; i++) {
+        const p1 = poly[i];
+        const p2 = poly[(i + 1) % poly.length];
+        a2 += p1.x * p2.y - p2.x * p1.y;
+    }
+    return a2 * 0.5;
+}
+
+function clipConvexPolyAxis2D(poly, axis, val, keepLess) {
+    if (!poly || poly.length < 3) return [];
+    const inside = (p) => keepLess ? (p[axis] <= val + 1e-6) : (p[axis] >= val - 1e-6);
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+        const curr = poly[i];
+        const prev = poly[(i + poly.length - 1) % poly.length];
+        const currIn = inside(curr);
+        const prevIn = inside(prev);
+        const intersect = () => {
+            const d = curr[axis] - prev[axis];
+            const t = Math.abs(d) > 1e-9 ? (val - prev[axis]) / d : 0;
+            return {
+                x: axis === 'x' ? val : prev.x + t * (curr.x - prev.x),
+                y: axis === 'y' ? val : prev.y + t * (curr.y - prev.y)
+            };
+        };
+        if (currIn) {
+            if (!prevIn) out.push(intersect());
+            out.push({ x: curr.x, y: curr.y });
+        } else if (prevIn) {
+            out.push(intersect());
+        }
+    }
+    return out.length >= 3 ? out : [];
+}
+
+function subtractRectFromConvexPoly2D(poly, rect) {
+    if (!poly || poly.length < 3) return [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < poly.length; i++) {
+        const p = poly[i];
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+    }
+    if (rect.x1 <= minX + 0.5 || rect.x0 >= maxX - 0.5 ||
+        rect.y1 <= minY + 0.5 || rect.y0 >= maxY - 0.5) {
+        return [poly];
+    }
+
+    const parts = [];
+    const pushIfValid = (p) => {
+        if (p && p.length >= 3 && Math.abs(floorPolySignedArea2D(p)) > 2) parts.push(p);
+    };
+    pushIfValid(clipConvexPolyAxis2D(poly, 'x', rect.x0, true));
+    pushIfValid(clipConvexPolyAxis2D(poly, 'x', rect.x1, false));
+    const midX = clipConvexPolyAxis2D(clipConvexPolyAxis2D(poly, 'x', rect.x0, false), 'x', rect.x1, true);
+    if (midX.length >= 3) {
+        pushIfValid(clipConvexPolyAxis2D(midX, 'y', rect.y0, true));
+        pushIfValid(clipConvexPolyAxis2D(midX, 'y', rect.y1, false));
+    }
+    return parts;
+}
+
+function subtractRectFromConvexPolys2D(polys, rect) {
+    const res = [];
+    for (let i = 0; i < polys.length; i++) {
+        const sub = subtractRectFromConvexPoly2D(polys[i], rect);
+        for (let j = 0; j < sub.length; j++) res.push(sub[j]);
+    }
+    return res;
+}
+
+function getOBBWorldPoly2D(item) {
+    const dims = (typeof getFurnitureDimensions === 'function')
+        ? getFurnitureDimensions(item)
+        : { w: item.w || 100, h: item.h || 100 };
+    const hw = Math.max(2, dims.w / 2);
+    const hh = Math.max(2, dims.h / 2);
+    const ang = item.angle || 0;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const toW = (lx, ly) => ({ x: item.x + lx * c - ly * s, y: item.y + lx * s + ly * c });
+    return [toW(-hw, -hh), toW(hw, -hh), toW(hw, hh), toW(-hw, hh)];
+}
+
+function subtractOBBFromConvexPolys2D(polys, item) {
+    if (!polys || polys.length === 0 || !item) return polys || [];
+    const dims = (typeof getFurnitureDimensions === 'function')
+        ? getFurnitureDimensions(item)
+        : { w: item.w || 100, h: item.h || 100 };
+    const hw = Math.max(2, dims.w / 2);
+    const hh = Math.max(2, dims.h / 2);
+    const ang = item.angle || 0;
+
+    if (Math.abs(Math.sin(2 * ang)) < 1e-4) {
+        const swapped = Math.abs(Math.sin(ang)) > 0.7;
+        const rx = swapped ? hh : hw;
+        const ry = swapped ? hw : hh;
+        return subtractRectFromConvexPolys2D(polys, {
+            x0: item.x - rx, x1: item.x + rx, y0: item.y - ry, y1: item.y + ry
+        });
+    }
+
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const toLocal = (p) => {
+        const dx = p.x - item.x, dy = p.y - item.y;
+        return { x: dx * c + dy * s, y: -dx * s + dy * c };
+    };
+    const toWorld = (p) => ({ x: item.x + p.x * c - p.y * s, y: item.y + p.x * s + p.y * c });
+    const localHole = { x0: -hw, x1: hw, y0: -hh, y1: hh };
+    const res = [];
+    for (let i = 0; i < polys.length; i++) {
+        const subLocal = subtractRectFromConvexPoly2D(polys[i].map(toLocal), localHole);
+        for (let j = 0; j < subLocal.length; j++) res.push(subLocal[j].map(toWorld));
+    }
+    return res;
+}
+
+// Egyszerű (akár konkáv) 2D poligon háromszögelése (Three.js független ear-clipping fallbackkel)
+function triangulateSimplePoly2DCore(poly) {
+    if (!poly || poly.length < 3) return [];
+    const pts = [];
+    for (let i = 0; i < poly.length; i++) {
+        const p = poly[i];
+        const prev = pts[pts.length - 1];
+        if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y) > 0.25) pts.push({ x: p.x, y: p.y });
+    }
+    if (pts.length > 2 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) <= 0.25) {
+        pts.pop();
+    }
+    if (pts.length < 3) return [];
+    if (pts.length === 3) return Math.abs(floorPolySignedArea2D(pts)) > 2 ? [pts] : [];
+
+    if (typeof THREE !== 'undefined' && THREE.ShapeUtils && typeof THREE.ShapeUtils.triangulateShape === 'function') {
+        const vec2s = pts.map(p => new THREE.Vector2(p.x, p.y));
+        const faces = THREE.ShapeUtils.triangulateShape(vec2s, []);
+        const tris = [];
+        for (let i = 0; i < faces.length; i++) {
+            const [a, b, c] = faces[i];
+            const tri = [pts[a], pts[b], pts[c]];
+            if (Math.abs(floorPolySignedArea2D(tri)) > 1.5) tris.push(tri);
+        }
+        if (tris.length > 0) return tris;
+    }
+
+    // Beépített ear-clipping trianguláció (ha 2D módban még nincs betöltve Three.js)
+    const rem = floorPolySignedArea2D(pts) < 0 ? [...pts].reverse() : [...pts];
+    const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const ptInTri = (p, a, b, c) =>
+        cross(a, b, p) >= -1e-5 && cross(b, c, p) >= -1e-5 && cross(c, a, p) >= -1e-5;
+
+    const tris = [];
+    let guard = 0;
+    while (rem.length > 3 && guard < 400) {
+        guard++;
+        let clipped = false;
+        for (let k = 0; k < rem.length; k++) {
+            const prev = rem[(k - 1 + rem.length) % rem.length];
+            const curr = rem[k];
+            const next = rem[(k + 1) % rem.length];
+            if (cross(prev, curr, next) <= 1e-5) continue;
+            let hasInside = false;
+            for (let m = 0; m < rem.length; m++) {
+                if (m === k || m === (k - 1 + rem.length) % rem.length || m === (k + 1) % rem.length) continue;
+                if (ptInTri(rem[m], prev, curr, next)) { hasInside = true; break; }
+            }
+            if (!hasInside) {
+                const tri = [prev, curr, next];
+                if (Math.abs(floorPolySignedArea2D(tri)) > 1.5) tris.push(tri);
+                rem.splice(k, 1);
+                clipped = true;
+                break;
+            }
+        }
+        if (!clipped) break;
+    }
+    if (rem.length === 3 && Math.abs(floorPolySignedArea2D(rem)) > 1.5) tris.push([rem[0], rem[1], rem[2]]);
+    return tris.length > 0 ? tris : [pts];
+}
+
+// Fejtér-tudatos lépcsőház-nyílások kivágása 2D konvex födém-poligonokból
+function applyStairCutouts2D(polys, prevFp, hPx, slabThickness = 10) {
+    if (!polys || polys.length === 0 || !prevFp || !Array.isArray(prevFp.furnitures)) return polys || [];
+    const floorStep = Math.max(20, (hPx || 135) + (slabThickness || 10));
+    const headroom = Math.min(92, (hPx || 135) * 0.68);
+    const cutMinFrac = Math.max(0.2, Math.min(0.75, ((hPx || 135) - headroom) / floorStep));
+
+    let result = polys;
+    prevFp.furnitures.forEach(f => {
+        const isStair = (typeof isStairType === 'function') ? isStairType(f && f.type) : (f && f.type === 'stairs');
+        if (!f || !isStair) return;
+        const geom = (typeof computeParametricStairGeometry === 'function') ? computeParametricStairGeometry(f) : null;
+        if (!geom) return;
+
+        const ang = f.angle || 0;
+        const cosA = Math.cos(ang), sinA = Math.sin(ang);
+        const toWorld = (lx, ly) => ({ x: f.x + lx * cosA - ly * sinA, y: f.y + lx * sinA + ly * cosA });
+        const cutPolyBox = (pts) => {
+            if (!pts || pts.length === 0) return;
+            const wPts = pts.map(p => toWorld(p.x, p.y));
+            result = subtractRectFromConvexPolys2D(result, {
+                x0: Math.min(...wPts.map(c => c.x)) - 2,
+                x1: Math.max(...wPts.map(c => c.x)) + 2,
+                y0: Math.min(...wPts.map(c => c.y)) - 2,
+                y1: Math.max(...wPts.map(c => c.y)) + 2
+            });
+        };
+
+        geom.landings.forEach(la => { if (la.fHeight >= cutMinFrac) cutPolyBox(la.poly); });
+        geom.flights.forEach(fl => {
+            if (fl.fEnd <= cutMinFrac) return;
+            const span = Math.max(1e-5, fl.fEnd - fl.fStart);
+            const tStart = fl.fStart >= cutMinFrac ? 0 : Math.max(0, Math.min(1, (cutMinFrac - fl.fStart) / span));
+            const dFrom = tStart * fl.length;
+            const cutLen = fl.length - dFrom;
+            if (cutLen < 2) return;
+            const worldDir = ang + fl.dirAngle;
+            const isDiagonal = Math.abs(Math.sin(2 * worldDir)) > 0.12;
+            const subCount = isDiagonal ? Math.max(2, Math.min(6, Math.round(cutLen / 35))) : 1;
+            const hw = fl.width / 2;
+            for (let si = 0; si < subCount; si++) {
+                const d0 = dFrom + (si / subCount) * cutLen;
+                const d1 = dFrom + ((si + 1) / subCount) * cutLen;
+                const ax = fl.startX + fl.ux * d0, ay = fl.startY + fl.uy * d0;
+                const bx = fl.startX + fl.ux * d1, by = fl.startY + fl.uy * d1;
+                cutPolyBox([
+                    { x: ax - fl.px * hw, y: ay - fl.py * hw },
+                    { x: bx - fl.px * hw, y: by - fl.py * hw },
+                    { x: bx + fl.px * hw, y: by + fl.py * hw },
+                    { x: ax + fl.px * hw, y: ay + fl.py * hw }
+                ]);
+            }
+        });
+    });
+    return result;
+}
+
+// Aktuális 2D födém-poligonok (auto - kivágások + hozzáadások)
+function computeEffectiveFloorPolygons2D(srcNodes, srcWalls, srcFurnitures, prevFp = null, hPx = 135, slabThickness = 10) {
+    const rooms = getEnclosedWallPolygons(srcNodes || [], srcWalls || []);
+    let autoPolys = [];
+    rooms.forEach(r => {
+        const tris = triangulateSimplePoly2DCore(r.poly);
+        for (let i = 0; i < tris.length; i++) autoPolys.push(tris[i]);
+    });
+
+    if (prevFp) {
+        autoPolys = applyStairCutouts2D(autoPolys, prevFp, hPx, slabThickness);
+    }
+
+    const addedSlabs = [];
+    const manualCutouts = [];
+    (srcFurnitures || []).forEach(f => {
+        if (!f) return;
+        if (f.type === 'floor_slab') addedSlabs.push(f);
+        else if (f.type === 'floor_cutout') manualCutouts.push(f);
+    });
+
+    const applyCuts = (polys) => {
+        let out = polys;
+        for (let i = 0; i < manualCutouts.length; i++) {
+            out = subtractOBBFromConvexPolys2D(out, manualCutouts[i]);
+        }
+        return out;
+    };
+
+    autoPolys = applyCuts(autoPolys);
+
+    const addedPolys = [];
+    addedSlabs.forEach(s => {
+        const sub = applyCuts([getOBBWorldPoly2D(s)]);
+        for (let i = 0; i < sub.length; i++) addedPolys.push(sub[i]);
+    });
+
+    return { autoPolys, addedPolys, manualCutouts, addedSlabs };
 }

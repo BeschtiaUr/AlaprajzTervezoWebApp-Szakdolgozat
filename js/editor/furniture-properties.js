@@ -33,7 +33,62 @@ function snapGroundZonePoint(pos) {
             bestY = n.y;
         }
     }
+    // Meglévő talaj-/födémlapok és födémkivágások sarkaihoz való tapadás (résmentes illesztéshez)
+    for (let i = 0; i < furnitures.length; i++) {
+        const f = furnitures[i];
+        if (!f || (f.type !== 'floor_slab' && f.type !== 'floor_cutout')) continue;
+        const dims = getFurnitureDimensions(f);
+        const hw = dims.w / 2, hh = dims.h / 2;
+        const ang = f.angle || 0;
+        const c = Math.cos(ang), s = Math.sin(ang);
+        const corners = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+        for (let ci = 0; ci < corners.length; ci++) {
+            const wx = f.x + corners[ci][0] * c - corners[ci][1] * s;
+            const wy = f.y + corners[ci][0] * s + corners[ci][1] * c;
+            const d = Math.hypot(pos.x - wx, pos.y - wy);
+            if (d < bestDist) {
+                bestDist = d;
+                bestX = wx;
+                bestY = wy;
+            }
+        }
+    }
     if (bestDist < snapR) return { x: bestX, y: bestY };
+
+    // Alsó szint fal- és lépcsősarkainak tapadása ghost vagy Padló nézetben
+    const snapLower = (typeof showLowerFloorGhost !== 'undefined' && showLowerFloorGhost) ||
+        (typeof isFloorEditMode !== 'undefined' && isFloorEditMode);
+    if (snapLower && currentFloor > 0) {
+        const prevFloor = floorPlans[currentFloor - 1];
+        if (prevFloor) {
+            if (Array.isArray(prevFloor.nodes)) {
+                for (let i = 0; i < prevFloor.nodes.length; i++) {
+                    const n = prevFloor.nodes[i];
+                    if (!n) continue;
+                    const d = Math.hypot(pos.x - n.x, pos.y - n.y);
+                    if (d < bestDist) { bestDist = d; bestX = n.x; bestY = n.y; }
+                }
+            }
+            if (Array.isArray(prevFloor.furnitures) && typeof computeParametricStairGeometry === 'function') {
+                for (let i = 0; i < prevFloor.furnitures.length; i++) {
+                    const sf = prevFloor.furnitures[i];
+                    if (!sf || (typeof isStairType === 'function' ? !isStairType(sf.type) : sf.type !== 'stairs')) continue;
+                    const geom = computeParametricStairGeometry(sf);
+                    const ang = sf.angle || 0;
+                    const c = Math.cos(ang), s = Math.sin(ang);
+                    const testLocal = (lx, ly) => {
+                        const wx = sf.x + lx * c - ly * s;
+                        const wy = sf.y + lx * s + ly * c;
+                        const d = Math.hypot(pos.x - wx, pos.y - wy);
+                        if (d < bestDist) { bestDist = d; bestX = wx; bestY = wy; }
+                    };
+                    geom.flights.forEach(fl => fl.corners.forEach(pt => testLocal(pt.x, pt.y)));
+                    geom.landings.forEach(la => la.poly.forEach(pt => testLocal(pt.x, pt.y)));
+                }
+            }
+            if (bestDist < snapR) return { x: bestX, y: bestY };
+        }
+    }
 
     // Ha nincs sarok közelben, tapadjon a legközelebbi fal tengelyére (9 px-en belül)
     let bestWallDist = 9;
@@ -175,6 +230,69 @@ if (inputFurnPattern) {
         if (window.AppStore) AppStore.saveToLocalCache();
         if (window.RealtimeManager) RealtimeManager.syncUpdateFurniture(selectedElement.index, true);
         notify3DSceneChanged(true);
+    });
+}
+
+// 3D / 2D bútor színének és anyag-textúrájának szerkesztése
+function applySelectedFurnitureAppearance(nextColor, nextTexture, immediateSync = true) {
+    if (selectedElement.type !== 'furniture') return;
+    const idx = selectedElement.index;
+    const f = furnitures[idx];
+    if (!f) return;
+    if (window.RealtimeManager && !RealtimeManager.canMutateElement('furniture', idx)) {
+        updatePropertyPanelUI();
+        return;
+    }
+    if (immediateSync) saveStateToHistory();
+    if (nextColor !== undefined) {
+        if (nextColor === null) delete f.color;
+        else f.color = nextColor;
+    }
+    if (nextTexture !== undefined) {
+        if (!nextTexture || nextTexture === 'default') delete f.texture;
+        else f.texture = nextTexture;
+    }
+    if (window.RealtimeManager) RealtimeManager.syncUpdateFurniture(idx, immediateSync);
+    if (window.AppStore && typeof AppStore.dispatch === 'function') {
+        AppStore.dispatch('SCENE_MUTATED', { immediate3D: immediateSync, saveCache: true });
+    } else {
+        draw();
+        if (window.AppStore) AppStore.saveToLocalCache();
+        notify3DSceneChanged(immediateSync);
+    }
+}
+
+const inputFurnColor = document.getElementById('inputFurnColor');
+if (inputFurnColor) {
+    inputFurnColor.addEventListener('input', (e) => {
+        applySelectedFurnitureAppearance(e.target.value, undefined, false);
+    });
+    inputFurnColor.addEventListener('change', (e) => {
+        applySelectedFurnitureAppearance(e.target.value, undefined, true);
+    });
+}
+
+document.querySelectorAll('.furn-color-swatch').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const hex = btn.dataset.color;
+        if (!hex) return;
+        if (inputFurnColor) inputFurnColor.value = hex;
+        applySelectedFurnitureAppearance(hex, undefined, true);
+    });
+});
+
+const inputFurnTexture = document.getElementById('inputFurnTexture');
+if (inputFurnTexture) {
+    inputFurnTexture.addEventListener('change', (e) => {
+        applySelectedFurnitureAppearance(undefined, e.target.value || 'default', true);
+    });
+}
+
+const resetFurnAppearanceBtn = document.getElementById('resetFurnAppearanceBtn');
+if (resetFurnAppearanceBtn) {
+    resetFurnAppearanceBtn.addEventListener('click', () => {
+        applySelectedFurnitureAppearance(null, 'default', true);
+        updatePropertyPanelUI();
     });
 }
 

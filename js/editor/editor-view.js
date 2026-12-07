@@ -278,11 +278,16 @@ window.addEventListener('resize', () => {
 
 function updateWallHeightFromCm(cmValue) {
     const clampedCm = Math.max(100, Math.min(500, parseFloat(cmValue) || 270));
-    wallHeight = clampedCm / CM_PER_PX;
-    if (wallHeightInputCm) wallHeightInputCm.value = Math.round(clampedCm);
-    if (wallHeightSliderCm) wallHeightSliderCm.value = Math.round(clampedCm);
-    if (window.AppStore) AppStore.saveToLocalCache();
-    notify3DSceneChanged();
+    const nextHeightPx = clampedCm / CM_PER_PX;
+    if (window.AppStore && typeof AppStore.dispatch === 'function') {
+        AppStore.dispatch('SET_WALL_HEIGHT', { heightPx: nextHeightPx, immediate3D: false });
+    } else {
+        wallHeight = nextHeightPx;
+        if (wallHeightInputCm) wallHeightInputCm.value = Math.round(clampedCm);
+        if (wallHeightSliderCm) wallHeightSliderCm.value = Math.round(clampedCm);
+        if (window.AppStore) AppStore.saveToLocalCache();
+        notify3DSceneChanged();
+    }
 }
 
 if (wallHeightSliderCm) {
@@ -293,8 +298,12 @@ if (wallHeightInputCm) {
 }
 if (showAllFloors3DCheckbox) {
     showAllFloors3DCheckbox.addEventListener('change', (e) => {
-        showAllFloors3D = e.target.checked;
-        notify3DSceneChanged(true);
+        if (window.AppStore && typeof AppStore.dispatch === 'function') {
+            AppStore.dispatch('SET_SHOW_ALL_FLOORS_3D', { enabled: e.target.checked, immediate3D: true });
+        } else {
+            showAllFloors3D = e.target.checked;
+            notify3DSceneChanged(true);
+        }
     });
 }
 
@@ -362,8 +371,12 @@ categoryTabs.forEach(tab => {
 });
 
 // Eszközválasztás
-function setActiveTool(toolId, btnElement, extraType = null) {
+function setActiveTool(toolId, btnElement, extraType = null, options = {}) {
     if (viewMode === '3d') switchViewMode('2d');
+
+    if (!options.keepFloorEditMode && isFloorEditMode && typeof setFloorEditMode === 'function') {
+        setFloorEditMode(false, { skipRestoreTool: true });
+    }
 
     currentTool = toolId;
     selectedFurnitureType = extraType;
@@ -378,12 +391,13 @@ function setActiveTool(toolId, btnElement, extraType = null) {
 
     const wallSettingsWidget = document.getElementById('wallSettingsWidget');
     if (wallSettingsWidget) {
-        wallSettingsWidget.style.display = (toolId === 'walls') ? 'flex' : 'none';
+        wallSettingsWidget.style.display = (toolId === 'walls' && !isFloorEditMode) ? 'flex' : 'none';
     }
 
     const furnitureSettingsWidget = document.getElementById('furnitureSettingsWidget');
     if (furnitureSettingsWidget) {
-        furnitureSettingsWidget.style.display = (toolId === 'furniture') ? 'flex' : 'none';
+        const isGroundDrag = extraType && FURNITURE_CATALOG[extraType] && FURNITURE_CATALOG[extraType].isGroundZone;
+        furnitureSettingsWidget.style.display = (toolId === 'furniture' && !isGroundDrag && !isFloorEditMode) ? 'flex' : 'none';
     }
 
     isDrawing = false;
@@ -396,7 +410,71 @@ function setActiveTool(toolId, btnElement, extraType = null) {
     draw();
 }
 
+function setFloorEditSubTool(subTool) {
+    const next = (subTool === 'add' || subTool === 'cut' || subTool === 'select') ? subTool : 'cut';
+    floorEditSubTool = next;
+
+    const addBtn = document.getElementById('floorModeAddBtn');
+    const cutBtn = document.getElementById('floorModeCutBtn');
+    const selBtn = document.getElementById('floorModeSelectBtn');
+    if (addBtn) addBtn.classList.toggle('active', next === 'add');
+    if (cutBtn) cutBtn.classList.toggle('active', next === 'cut');
+    if (selBtn) selBtn.classList.toggle('active', next === 'select');
+
+    if (!isFloorEditMode) return;
+    if (next === 'add') {
+        setActiveTool('furniture', null, 'floor_slab', { keepFloorEditMode: true });
+    } else if (next === 'cut') {
+        setActiveTool('furniture', null, 'floor_cutout', { keepFloorEditMode: true });
+    } else {
+        setActiveTool('select', null, null, { keepFloorEditMode: true });
+    }
+}
+
+function setFloorEditMode(active, options = {}) {
+    const nextActive = !!active;
+    isFloorEditMode = nextActive;
+
+    const toggleBtn = document.getElementById('toggleFloorViewBtn');
+    const bar = document.getElementById('floorEditFloatingBar');
+    if (toggleBtn) {
+        toggleBtn.classList.toggle('active', nextActive);
+        toggleBtn.innerText = nextActive ? 'Padló nézet: Be' : 'Padló nézet: Ki';
+    }
+    if (bar) {
+        bar.style.display = nextActive ? 'flex' : 'none';
+    }
+
+    if (nextActive) {
+        if (viewMode === '3d') switchViewMode('2d');
+        clearElementSelection();
+        setFloorEditSubTool(options.subTool || floorEditSubTool || 'cut');
+    } else {
+        zoneDragStart = null;
+        zoneDragCurrent = null;
+        if (!options.skipRestoreTool) {
+            clearElementSelection();
+            setActiveTool('select', selectBtn, null, { keepFloorEditMode: true });
+        } else {
+            draw();
+        }
+    }
+}
+
 if (selectBtn) selectBtn.addEventListener('click', () => setActiveTool('select', selectBtn));
 wallsBtn.addEventListener('click', () => setActiveTool('walls', wallsBtn));
 windowsBtn.addEventListener('click', () => setActiveTool('windows', windowsBtn));
 doorsBtn.addEventListener('click', () => setActiveTool('doors', doorsBtn));
+
+const toggleFloorViewBtn = document.getElementById('toggleFloorViewBtn');
+if (toggleFloorViewBtn) {
+    toggleFloorViewBtn.addEventListener('click', () => setFloorEditMode(!isFloorEditMode));
+}
+const floorModeAddBtn = document.getElementById('floorModeAddBtn');
+if (floorModeAddBtn) floorModeAddBtn.addEventListener('click', () => setFloorEditSubTool('add'));
+const floorModeCutBtn = document.getElementById('floorModeCutBtn');
+if (floorModeCutBtn) floorModeCutBtn.addEventListener('click', () => setFloorEditSubTool('cut'));
+const floorModeSelectBtn = document.getElementById('floorModeSelectBtn');
+if (floorModeSelectBtn) floorModeSelectBtn.addEventListener('click', () => setFloorEditSubTool('select'));
+const floorModeCloseBtn = document.getElementById('floorModeCloseBtn');
+if (floorModeCloseBtn) floorModeCloseBtn.addEventListener('click', () => setFloorEditMode(false));

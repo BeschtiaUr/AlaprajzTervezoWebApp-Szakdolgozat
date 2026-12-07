@@ -1,7 +1,7 @@
 // DXF fal-, ablak- és ajtó-entitások generálása
 Object.assign(DXFExporter, {
     appendArchitectureEntities(entityLines, srcNodes, srcWalls, srcWindows, srcDoors, toCad, trackCad, cmPerPx) {
-        // FALAK (kivágott tömör kontúrpoligonok + fal tengely + hosszméret)
+        // Falak (kontúrpoligonok, tengely és hosszméret)
         srcWalls.forEach((wall, wallIdx) => {
             const n1 = srcNodes[wall.startNode];
             const n2 = srcNodes[wall.endNode];
@@ -65,7 +65,7 @@ Object.assign(DXFExporter, {
             }
         });
 
-        // ABLAKOK (káva + keret + dupla üvegezés az ABLAKOK rétegen)
+        // Ablakok az ABLAKOK rétegen
         srcWindows.forEach(win => {
             const w = srcWalls[win.wallIndex];
             if (!w) return;
@@ -109,7 +109,7 @@ Object.assign(DXFExporter, {
             this.addLine(entityLines, 'ABLAKOK', g2a.x, g2a.y, g2b.x, g2b.y);
         });
 
-        // AJTÓK (ajtófélfák + nyitott ajtólap + 90°-os szaggatott ARC)
+        // Ajtók (tok, ajtólap és 90°-os nyitásív)
         srcDoors.forEach(door => {
             const w = srcWalls[door.wallIndex];
             if (!w) return;
