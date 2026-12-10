@@ -14,9 +14,9 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
 - 20 lépéses visszavonás és ismétlés (`Ctrl+Z` / `Ctrl+Y`), elem duplikálás (`Ctrl+D`), gyors felhőmentés (`Ctrl+S`), pan/zoom és nézet-középre igazítás (`Home` / `Ctrl+0`), sötét/világos téma, reszponzív felület (laptop, tablet, mobil töréspontokkal).
 
 ### Bútorok, lépcsők, padlóminták és kültér
-- Öt kategória: **Nappali**, **Konyha**, **Háló**, **Egyéb**, **Kültér**.
+- Hat kategória (`3×2` rács, alcsoportokkal): **Nappali**, **Konyha**, **Háló**, **Fürdő**, **Egyéb**, **Kültér**.
 - **Színezhető és textúrázható 3D bútorok**: minden lerakott bútorhoz, lépcsőhöz és kerti objektumhoz egyedi szín és anyagtextúra (szövet, fa, bőr, szálcsiszolt fém, márvány, matt festett) állítható a jobb oldali tulajdonságpanelen.
-- Konyhapultra illeszthető mosogató és főzőlap, könyvespolc, szőnyeg, kerti elemek (lombos fa, fenyő, bokor, hinta, homokozó, pad, kerítés, grill).
+- Kandalló, konyhapultra illeszthető mosogató és főzőlap, könyvespolc, szőnyeg, kerti elemek (lombos fa, fenyő, bokor, hinta, homokozó, pad, grill), valamint a falhoz hasonlóan láncolva húzható, 90°-os és csomópont-tapadással rendelkező **kerítés**.
 - **Szabadon törhető parametrikus lépcső**: tetszőleges helyen és szögben (`-180°` – `+180°`) beszúrható törések, szakaszonként külön szerkeszthető hossz és szélesség, automatikus pihenőlapokkal.
 - **Padló- és kültéri talajzónák**: egérhúzással kijelölhető burkolati területek (parketta, halszálka, járólap, sakktábla, márvány, beton, illetve kültéren fű, föld, kavics, homok, térkő, kerti tó). A program zárt falak alapján ellenőrzi, hogy belső padló csak falakon belülre, kültéri talaj pedig csak falakon kívülre kerülhessen.
 
@@ -35,7 +35,7 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
 ### Exportálás
 - **Nagy felbontású (3× HiDPI) PNG** képmentés (aktuális 2D, Osztott 2D/3D vagy 3D nézetből).
 - **Nagy felbontású, veszteségmentes PDF** mentés (`jsPDF`, PNG-beágyazással).
-- **DXF** (AutoCAD R12, `AC1009`) mérnöki CAD export külön rétegekkel (`FALAK`, `ABLAKOK`, `AJTOK`, `BUTOROK`, `MERETEK`, `FELIRATOK`).
+- **DXF** (AutoCAD R12, `AC1009`) mérnöki CAD export külön rétegekkel (`FALAK`, `FAL_TENGELY`, `ABLAKOK`, `AJTOK`, `BUTOROK`, `FELIRATOK`).
 
 ## Technológiai stack
 
