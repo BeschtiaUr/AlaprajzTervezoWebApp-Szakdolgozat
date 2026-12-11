@@ -160,6 +160,8 @@ const AppStore = {
             mousePosition: { x: 0, y: 0 },
             selectedElement: { type: null, index: null },
             selectedWallIndices: [],
+            selectedFurnitureIndices: [],
+            groupDragState: null,
             activeWallEditSide: "both", // 'both' | 'A' | 'B'
             boxSelectStart: null,
             boxSelectCurrent: null,
@@ -297,8 +299,11 @@ const AppStore = {
                     channels = ['scene3d'];
                     break;
                 case 'SELECT_ELEMENT': {
-                    const { elemType, index, wallIndices } = payload;
+                    const { elemType, index, wallIndices, furnitureIndices } = payload;
                     this.state.interaction.selectedWallIndices = Array.isArray(wallIndices) ? wallIndices : [];
+                    this.state.interaction.selectedFurnitureIndices = Array.isArray(furnitureIndices)
+                        ? furnitureIndices
+                        : (elemType === 'furniture' && index !== undefined && index !== null ? [index] : []);
                     this.state.interaction.selectedElement = {
                         type: elemType || null,
                         index: (index !== undefined && index !== null) ? index : null
@@ -309,9 +314,27 @@ const AppStore = {
                 case 'SELECT_WALLS': {
                     const list = Array.isArray(payload.indices) ? payload.indices : [];
                     this.state.interaction.selectedWallIndices = list;
+                    this.state.interaction.selectedFurnitureIndices = [];
                     this.state.interaction.selectedElement = list.length > 0
                         ? { type: 'wall', index: list[list.length - 1] }
                         : { type: null, index: null };
+                    channels = ['ui', 'canvas', 'scene3d'];
+                    break;
+                }
+                case 'SELECT_GROUP': {
+                    const wallList = Array.isArray(payload.wallIndices) ? payload.wallIndices : [];
+                    const furnList = Array.isArray(payload.furnitureIndices) ? payload.furnitureIndices : [];
+                    this.state.interaction.selectedWallIndices = wallList;
+                    this.state.interaction.selectedFurnitureIndices = furnList;
+                    if (wallList.length > 0 && furnList.length > 0) {
+                        this.state.interaction.selectedElement = { type: 'group', index: 0 };
+                    } else if (wallList.length > 0) {
+                        this.state.interaction.selectedElement = { type: 'wall', index: wallList[wallList.length - 1] };
+                    } else if (furnList.length > 0) {
+                        this.state.interaction.selectedElement = { type: 'furniture', index: furnList[furnList.length - 1] };
+                    } else {
+                        this.state.interaction.selectedElement = { type: null, index: null };
+                    }
                     channels = ['ui', 'canvas', 'scene3d'];
                     break;
                 }
@@ -319,11 +342,14 @@ const AppStore = {
                     const hadSelection = (
                         (this.state.interaction.selectedElement && this.state.interaction.selectedElement.type !== null) ||
                         (Array.isArray(this.state.interaction.selectedWallIndices) && this.state.interaction.selectedWallIndices.length > 0) ||
+                        (Array.isArray(this.state.interaction.selectedFurnitureIndices) && this.state.interaction.selectedFurnitureIndices.length > 0) ||
                         this.state.interaction.boxSelectStart !== null ||
                         this.state.interaction.boxSelectCurrent !== null
                     );
                     this.state.interaction.selectedElement = { type: null, index: null };
                     this.state.interaction.selectedWallIndices = [];
+                    this.state.interaction.selectedFurnitureIndices = [];
+                    this.state.interaction.groupDragState = null;
                     this.state.interaction.boxSelectStart = null;
                     this.state.interaction.boxSelectCurrent = null;
                     channels = hadSelection ? ['ui', 'canvas', 'scene3d'] : ['ui'];
@@ -360,6 +386,10 @@ const AppStore = {
         const defHeight = this.state.settings.defaultWallHeight || 135;
         const defFurnSize = this.state.settings.defaultFurnitureSize || 100;
 
+        this._loadSeq = (this._loadSeq || 0) + 1;
+        this._lastKnownNonEmptyPlanId = null;
+        this._cloudSaveInFlight = false;
+
         this.state.project.currentPlanId = null;
         this.state.project.currentPlanOwnerUid = null;
         this.state.project.currentPlanName = "Új alaprajz";
@@ -380,6 +410,11 @@ const AppStore = {
         this.state.editor.furnitures.length = 0;
         this.state.editor.historyStack.length = 0;
         this.state.editor.redoStack.length = 0;
+        this.state.editor.currentTool = "select";
+        this.state.editor.selectedFurnitureType = null;
+        this.state.editor.isFloorEditMode = false;
+        this.state.editor.floorEditSubTool = "cut";
+        this.state.editor.showLowerFloorGhost = false;
         this.state.editor.wallThickness = defThickness;
         this.state.editor.wallHeight = defHeight;
         this.state.editor.furnitureSize = defFurnSize;
@@ -387,6 +422,23 @@ const AppStore = {
         this.state.viewport.zoomFactor = 1.0;
         this.state.viewport.cameraOffset = { x: 0, y: 0 };
         this.state.viewport.isPanning = false;
+
+        if (typeof window !== 'undefined') {
+            window._wallDragOrigin = null;
+            window._draggedFurnOrigin = null;
+            if (window.Viewer3D && typeof Viewer3D.clearSceneMemory === 'function') {
+                Viewer3D.clearSceneMemory();
+            }
+        }
+        if (typeof document !== 'undefined') {
+            const floorBar = document.getElementById('floorEditFloatingBar');
+            if (floorBar) floorBar.style.display = 'none';
+            const floorBtn = document.getElementById('toggleFloorViewBtn');
+            if (floorBtn) {
+                floorBtn.classList.remove('active');
+                floorBtn.innerText = 'Padló nézet: Ki';
+            }
+        }
 
         this.resetInteractions();
         this.notify('all');
@@ -398,6 +450,9 @@ const AppStore = {
             currentStartNode: null,
             selectedElement: { type: null, index: null },
             selectedWallIndices: [],
+            selectedFurnitureIndices: [],
+            groupDragState: null,
+            activeWallEditSide: "both",
             boxSelectStart: null,
             boxSelectCurrent: null,
             zoneDragStart: null,
@@ -420,6 +475,7 @@ const AppStore = {
     },
 
     _editVersion: 0,
+    _loadSeq: 0,
     _isLoadingPlan: false,
     _cloudSaveInFlight: false,
     _lastKnownNonEmptyPlanId: null,
@@ -523,7 +579,7 @@ const AppStore = {
                 parsed.currentPlanName = this.state.project.currentPlanName;
                 localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(parsed));
             }
-        } catch (e) { /* ignore */ }
+        } catch (e) {}
         return true;
     },
 
@@ -623,6 +679,8 @@ const stateMappings = {
     mousePosition: ['interaction', 'mousePosition'],
     selectedElement: ['interaction', 'selectedElement'],
     selectedWallIndices: ['interaction', 'selectedWallIndices'],
+    selectedFurnitureIndices: ['interaction', 'selectedFurnitureIndices'],
+    groupDragState: ['interaction', 'groupDragState'],
     activeWallEditSide: ['interaction', 'activeWallEditSide'],
     boxSelectStart: ['interaction', 'boxSelectStart'],
     boxSelectCurrent: ['interaction', 'boxSelectCurrent'],

@@ -180,11 +180,15 @@ let cachedUserPlans = [];
 const TRASH_RETENTION_DAYS = 30;
 let autoCloudSaveTimerId = null;
 
-function restartAutoCloudSaveTimer() {
+function stopAutoCloudSaveTimer() {
     if (autoCloudSaveTimerId) {
         clearInterval(autoCloudSaveTimerId);
         autoCloudSaveTimerId = null;
     }
+}
+
+function restartAutoCloudSaveTimer() {
+    stopAutoCloudSaveTimer();
     const mins = parseInt(AppStore.state.settings.autoCloudSaveMinutes, 10) || 0;
     if (mins <= 0) return;
 
@@ -194,7 +198,6 @@ function restartAutoCloudSaveTimer() {
         if (AppStore.state.navigation.activeScreen !== 'editor') return;
         if (AppStore._isLoadingPlan || AppStore._cloudSaveInFlight) return;
         if (!currentPlanId) {
-            // Névtelen új tervnél is frissítjük a helyi mentést, hogy frissítéskor se vesszen el
             AppStore.saveToLocalCache();
             return;
         }
@@ -209,8 +212,14 @@ function switchScreen(screenName) {
     dashboardScreen.style.display = screenName === 'dashboard' ? 'flex' : 'none';
     mainApp.style.display = screenName === 'editor' ? 'flex' : 'none';
 
+    if (screenName !== 'editor') {
+        stopAutoCloudSaveTimer();
+        if (window.Viewer3D) {
+            Viewer3D.onExit3DView();
+            if (typeof Viewer3D.clearSceneMemory === 'function') Viewer3D.clearSceneMemory();
+        }
+    }
     if (screenName === 'dashboard') {
-        if (window.Viewer3D) Viewer3D.onExit3DView();
         checkLocalCacheBanner();
     }
     if (screenName === 'editor') {
@@ -261,17 +270,19 @@ if (restoreCacheBtn) {
         currentPlanId = cached.currentPlanId || null;
         currentPlanOwnerUid = cached.currentPlanOwnerUid || (auth.currentUser ? auth.currentUser.uid : null);
         currentPlanName = cached.currentPlanName || "Visszaállított terv";
-        floorPlans = cached.floorPlans;
+        floorPlans = JSON.parse(JSON.stringify(cached.floorPlans));
         currentFloor = Math.max(0, Math.min(floorPlans.length - 1, cached.currentFloor || 0));
         wallHeight = cached.wallHeight || 135;
         bgOpacity = cached.bgOpacity !== undefined ? cached.bgOpacity : 1.0;
 
         const active = floorPlans[currentFloor] || floorPlans[0];
-        if (active.nodes) nodes.push(...active.nodes);
-        if (active.walls) walls.push(...active.walls);
-        if (active.windows) windows.push(...active.windows);
-        if (active.doors) doors.push(...active.doors);
-        if (active.furnitures) furnitures.push(...active.furnitures);
+        if (active && active.nodes) nodes.push(...JSON.parse(JSON.stringify(active.nodes)));
+        if (active && active.walls) walls.push(...JSON.parse(JSON.stringify(active.walls)));
+        if (active && active.windows) windows.push(...JSON.parse(JSON.stringify(active.windows)));
+        if (active && active.doors) doors.push(...JSON.parse(JSON.stringify(active.doors)));
+        if (active && active.furnitures) furnitures.push(...JSON.parse(JSON.stringify(active.furnitures)));
+        const hasContent = floorPlans.some(f => (f && f.walls && f.walls.length > 0) || (f && f.furnitures && f.furnitures.length > 0));
+        if (hasContent && currentPlanId) AppStore._lastKnownNonEmptyPlanId = currentPlanId;
 
         syncWallHeightUI();
         switchScreen('editor');
@@ -450,6 +461,7 @@ auth.onAuthStateChanged((user) => {
         if (window.SocialManager) {
             SocialManager.onUserSignedOut();
         }
+        cachedUserPlans = [];
         AppStore.setState('auth', { user: null, userName: "User", isAuthenticated: false }, 'ui');
         AppStore.resetEditorSession();
         switchScreen('login');
@@ -489,6 +501,19 @@ registerBtn.addEventListener('click', () => {
 });
 
 logoutBtn.addEventListener('click', async () => {
+    if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+        try {
+            await RealtimeManager.flushPendingDragSync();
+            await RealtimeManager._commitChain.catch(() => {});
+        } catch (e) {}
+    }
+    if (window.AppStore && AppStore.state.navigation.activeScreen === 'editor') {
+        AppStore.saveToLocalCache();
+        if (currentPlanId && !AppStore.state.project.isCloudSynced &&
+            auth.currentUser && navigator.onLine && typeof saveFloorplan === 'function') {
+            await saveFloorplan({ silent: true });
+        }
+    }
     if (window.RealtimeManager && RealtimeManager.isInLobby()) {
         await RealtimeManager.leaveLobby({ silent: true });
     }

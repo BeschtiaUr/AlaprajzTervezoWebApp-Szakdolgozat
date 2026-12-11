@@ -1,6 +1,6 @@
 // 3D bútormodellek belépési pontja (háló, fürdő, iroda és kijelölő keret)
 Object.assign(Viewer3D, {
-    createFurniture3D(f, floorElevation, isSelected, fp = null, floorStep = 139) {
+    createFurniture3D(f, floorElevation, isSelected, fp = null, floorStep = 139, zoneOrder = 0) {
         const dims = (typeof getFurnitureDimensions === 'function')
             ? getFurnitureDimensions(f)
             : { w: f.w || 50, h: f.h || 50 };
@@ -42,15 +42,16 @@ Object.assign(Viewer3D, {
                 const headH = 52;
                 const headD = Math.min(8, d * 0.1);
 
-                // Ágylábak
-                [[-hw + 4, -hd + 4], [hw - 4, -hd + 4], [-hw + 4, hd - 4], [hw - 4, hd - 4]].forEach(([lx, lz]) => {
+                // Ágylábak (a hátsók a fejtámla elé kerülnek)
+                const backLegZ = -hd + headD + 3;
+                [[-hw + 4, backLegZ], [hw - 4, backLegZ], [-hw + 4, hd - 4], [hw - 4, hd - 4]].forEach(([lx, lz]) => {
                     this.addBoxBottom(group, 3.5, legH, 3.5, M.woodDark, lx, 0, lz);
                 });
-                // Fa ágykeret és fejtámla (-Z oldalon, a 2D párnák oldalán)
-                this.addBoxBottom(group, w, frameH, d, M.woodMedium, 0, legH, 0);
+                // Fa ágykeret a fejtámla előtt (nincs közös hátsó sík) és fejtámla (-Z oldalon)
+                this.addBoxBottom(group, w, frameH, Math.max(10, d - headD), M.woodMedium, 0, legH, headD / 2);
                 this.addBoxBottom(group, w + 2, headH, headD, M.woodDark, 0, 0, -hd + headD / 2);
 
-                // Matrac és takaró (a takaró elöl és oldalt is túlnyúlik, hogy ne legyen Z-fighting)
+                // Matrac és takaró (a takaró enyhén túlnyúlik elöl és oldalt)
                 const mattY = legH + frameH;
                 const mattD = d - headD - 3;
                 this.addBoxBottom(group, w - 4, mattH, mattD, M.bedSheet, 0, mattY, headD / 2);
@@ -125,7 +126,7 @@ Object.assign(Viewer3D, {
                 this.addBoxBottom(group, rim, wallH, d - 2 * rim, M.porcelain, -hw + rim / 2, floorH, 0);
                 this.addBoxBottom(group, rim, wallH, d - 2 * rim, M.porcelain, hw - rim / 2, floorH, 0);
                 // Világoskék belső medencefenék
-                this.addBoxBottom(group, w - 2 * rim - 0.5, 1, d - 2 * rim - 0.5, M.bathWater, 0, floorH, 0, false, true);
+                this.addBoxBottom(group, w - 2 * rim - 0.5, 0.9, d - 2 * rim - 0.5, M.bathWater, 0, floorH + 0.15, 0, false, true);
                 // Króm csaptelep a kád egyik végén
                 this.addCylBottom(group, 1.3, 1.5, 7, 10, M.chrome, -hw + rim / 2, tubH, 0);
                 this.addBoxBottom(group, 6.5, 1.6, 1.6, M.chrome, -hw + rim / 2 + 3, tubH + 5.5, 0);
@@ -179,7 +180,7 @@ Object.assign(Viewer3D, {
                 this.addCylBottom(group, chairR * 0.85, chairR * 0.95, 2, 12, M.darkMetal, 0, 0, chairZ);
                 this.addCylBottom(group, 1.8, 1.8, 19, 10, M.chrome, 0, 2, chairZ);
                 this.addBoxBottom(group, chairR * 2, 3.5, chairR * 1.9, M.chairFabric, 0, 21, chairZ);
-                this.addBoxBottom(group, chairR * 1.9, 19, 3, M.chairFabric, 0, 24, chairZ + chairR * 0.85);
+                this.addBoxBottom(group, chairR * 1.9, 18.5, 3, M.chairFabric, 0, 24.55, chairZ + chairR * 0.85);
                 break;
             }
 
@@ -216,7 +217,7 @@ Object.assign(Viewer3D, {
 
             default: {
                 const outdoorH = (typeof this.buildOutdoorOrZone3D === 'function')
-                    ? this.buildOutdoorOrZone3D(f, group, w, d, hw, hd, M, floorStep)
+                    ? this.buildOutdoorOrZone3D(f, group, w, d, hw, hd, M, floorStep, zoneOrder)
                     : null;
                 if (outdoorH !== null) {
                     approxHeight = outdoorH;

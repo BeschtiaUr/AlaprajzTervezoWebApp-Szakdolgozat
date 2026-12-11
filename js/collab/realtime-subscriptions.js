@@ -284,6 +284,25 @@ Object.assign(RealtimeManager, {
         const wasHost = c.isHost;
         const activeLock = c.myActiveLock;
         const user = (typeof auth !== 'undefined') ? auth.currentUser : null;
+        const hasOtherOnline = (c.participants || []).some(p => p && !p.isMe && p.isOnline);
+        const shouldCloseLobby = wasHost && (closeForAll || !hasOtherOnline);
+
+        // Függőben lévő húzások elküldése még a leiratkozás előtt
+        if (lobbyId && user && typeof db !== 'undefined') {
+            try {
+                await this.flushPendingDragSync();
+                await this._commitChain.catch(() => {});
+            } catch (e) {}
+        }
+
+        // Ha a lobbi felhős tervhez tartozik és van mentetlen változás, mentsük el kilépés előtt
+        if (linkedPlanId && typeof currentPlanId !== 'undefined' && currentPlanId === linkedPlanId &&
+            window.AppStore && !AppStore.state.project.isCloudSynced &&
+            user && navigator.onLine && typeof saveFloorplan === 'function') {
+            try {
+                await saveFloorplan({ silent: true });
+            } catch (e) {}
+        }
 
         this.unsubscribeListeners();
         this.stopHeartbeat();
@@ -317,17 +336,18 @@ Object.assign(RealtimeManager, {
                     lastSeenClientMs: Date.now()
                 }, { merge: true });
 
-                if (closeForAll && wasHost) {
+                if (shouldCloseLobby) {
                     await lobbyRef.update({
                         status: 'closed',
                         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
                     });
-                    if (linkedPlanId) {
-                        db.collection('floorplans').doc(linkedPlanId).update({
-                            activeLobbyId: null,
-                            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                        }).catch(() => {});
-                    }
+                }
+
+                // Ha üresen marad vagy lezárul a lobbi, töröljük a hivatkozást a tervről
+                if (linkedPlanId && (shouldCloseLobby || !hasOtherOnline)) {
+                    await db.collection('floorplans').doc(linkedPlanId).update({
+                        activeLobbyId: null
+                    }).catch(() => {});
                 }
             } catch (err) {
                 console.warn('Lobbi elhagyás szinkron hiba:', err);

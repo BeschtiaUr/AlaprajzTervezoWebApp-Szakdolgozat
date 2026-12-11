@@ -259,7 +259,14 @@ function createPlanCard(plan, isTrashCard) {
         hardDeleteBtn.onclick = () => {
             if (!AppStore.state.settings.confirmDelete || confirm("Biztosan véglegesen törlöd ezt a tervet? Ez a művelet nem vonható vissza.")) {
                 db.collection("floorplans").doc(plan.id).delete()
-                    .then(() => fetchUserPlans(auth.currentUser.uid));
+                    .then(() => {
+                        const cached = AppStore.getLocalCache();
+                        if (cached && cached.currentPlanId === plan.id) {
+                            AppStore.clearLocalCache();
+                            if (typeof checkLocalCacheBanner === 'function') checkLocalCacheBanner();
+                        }
+                        fetchUserPlans(auth.currentUser.uid);
+                    });
             }
         };
 
@@ -276,8 +283,16 @@ if (emptyTrashBtn) {
         const trashed = cachedUserPlans.filter(p => p.isDeleted === true);
         if (trashed.length === 0) return;
         if (confirm(`Biztosan véglegesen törölni szeretnéd a lomtárban lévő ${trashed.length} db tervet?`)) {
+            const deletedIds = trashed.map(p => p.id);
             Promise.all(trashed.map(p => db.collection("floorplans").doc(p.id).delete()))
-                .then(() => fetchUserPlans(auth.currentUser.uid));
+                .then(() => {
+                    const cached = AppStore.getLocalCache();
+                    if (cached && deletedIds.includes(cached.currentPlanId)) {
+                        AppStore.clearLocalCache();
+                        if (typeof checkLocalCacheBanner === 'function') checkLocalCacheBanner();
+                    }
+                    fetchUserPlans(auth.currentUser.uid);
+                });
         }
     });
 }
@@ -314,11 +329,11 @@ function renderTemplates() {
             wallHeight = tpl.wallHeight || 135;
 
             const active = floorPlans[0];
-            nodes.push(...active.nodes);
-            walls.push(...active.walls);
-            windows.push(...active.windows);
-            doors.push(...active.doors);
-            furnitures.push(...active.furnitures);
+            nodes.push(...JSON.parse(JSON.stringify(active.nodes || [])));
+            walls.push(...JSON.parse(JSON.stringify(active.walls || [])));
+            windows.push(...JSON.parse(JSON.stringify(active.windows || [])));
+            doors.push(...JSON.parse(JSON.stringify(active.doors || [])));
+            furnitures.push(...JSON.parse(JSON.stringify(active.furnitures || [])));
 
             syncWallHeightUI();
             switchScreen('editor');

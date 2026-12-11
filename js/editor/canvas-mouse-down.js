@@ -11,7 +11,7 @@ canvas.addEventListener('mousedown', (e) => {
 
     if (e.button !== 0) return;
 
-    // Közös szerkesztés jelenleg kizárólag 2D módban engedélyezett
+    // Közös szerkesztés csak 2D módban aktív
     if (window.RealtimeManager && !RealtimeManager.guardCollabEdit()) return;
 
     let clickPos = getMousePos(e);
@@ -75,8 +75,71 @@ canvas.addEventListener('mousedown', (e) => {
     }
 
     const skipElementDragForLinearDraw = isLinearFurnTool && fenceDrawStart !== null;
+    const isMultiToggleKey = !!(e.shiftKey || e.ctrlKey || e.metaKey);
 
-    if (hoveredFurnitureIndex !== null && !allowPlaceOverHovered && !skipElementDragForLinearDraw) {
+    // Csoportos kijelölés közös mozgatása (bármelyik kijelölt elemre vagy a keretre kattintva)
+    const startGroupDrag = (wallTargets, furnTargets) => {
+        if (window.RealtimeManager) {
+            for (let i = 0; i < wallTargets.length; i++) {
+                if (!RealtimeManager.canMutateElement('wall', wallTargets[i])) return false;
+            }
+            for (let i = 0; i < furnTargets.length; i++) {
+                if (!RealtimeManager.canMutateElement('furniture', furnTargets[i])) return false;
+            }
+        }
+        const nodeSet = new Set();
+        wallTargets.forEach(wIdx => {
+            const w = walls[wIdx];
+            if (!w) return;
+            if (nodes[w.startNode]) nodeSet.add(w.startNode);
+            if (nodes[w.endNode]) nodeSet.add(w.endNode);
+        });
+        const nodeOrigins = Array.from(nodeSet).map(idx => ({ idx, x: nodes[idx].x, y: nodes[idx].y }));
+        const furnOrigins = furnTargets.map(idx => ({ idx, x: furnitures[idx].x, y: furnitures[idx].y }));
+        groupDragState = {
+            startMouseX: clickPos.x,
+            startMouseY: clickPos.y,
+            didMove: false,
+            wallIndices: [...wallTargets],
+            furnIndices: [...furnTargets],
+            movingNodeSet: nodeSet,
+            nodeOrigins,
+            furnOrigins
+        };
+        lastMousePos = { x: clickPos.x, y: clickPos.y };
+        canvas.style.cursor = 'grabbing';
+        return true;
+    };
+
+    if (currentTool === 'select' && !isMultiToggleKey && typeof hasGroupSelection === 'function' && hasGroupSelection()) {
+        const wallTargets = getSelectedWallTargets();
+        const furnTargets = getSelectedFurnitureTargets();
+        const clickedSelectedFurn = hoveredFurnitureIndex !== null && !allowPlaceOverHovered && furnTargets.includes(hoveredFurnitureIndex);
+        const clickedSelectedWall = hoveredWallIndex !== null && wallTargets.includes(hoveredWallIndex);
+        const clickedSelectedDoorOrWin = (
+            (hoveredWindowIndex !== null && windows[hoveredWindowIndex] && wallTargets.includes(windows[hoveredWindowIndex].wallIndex)) ||
+            (hoveredDoorIndex !== null && doors[hoveredDoorIndex] && wallTargets.includes(doors[hoveredDoorIndex].wallIndex))
+        );
+        const groupBounds = (typeof getGroupSelectionBounds === 'function') ? getGroupSelectionBounds() : null;
+        const clickedInsideGroupBox = !!(
+            groupBounds &&
+            hoveredFurnitureIndex === null && hoveredWallIndex === null &&
+            hoveredWindowIndex === null && hoveredDoorIndex === null &&
+            clickPos.x >= groupBounds.minX && clickPos.x <= groupBounds.maxX &&
+            clickPos.y >= groupBounds.minY && clickPos.y <= groupBounds.maxY
+        );
+
+        if (clickedSelectedFurn || clickedSelectedWall || clickedSelectedDoorOrWin || clickedInsideGroupBox) {
+            startGroupDrag(wallTargets, furnTargets);
+            return;
+        }
+    }
+
+    if (hoveredFurnitureIndex !== null && furnitures[hoveredFurnitureIndex] && !allowPlaceOverHovered && !skipElementDragForLinearDraw) {
+        if (currentTool === 'select' && isMultiToggleKey) {
+            selectElementOnCanvas('furniture', hoveredFurnitureIndex, { toggleMulti: true });
+            return;
+        }
         if (window.RealtimeManager && !RealtimeManager.tryBeginDragLock('furniture', hoveredFurnitureIndex)) {
             selectElementOnCanvas('furniture', hoveredFurnitureIndex);
             return;
@@ -89,7 +152,7 @@ canvas.addEventListener('mousedown', (e) => {
         selectElementOnCanvas('furniture', hoveredFurnitureIndex);
         return;
     }
-    if (hoveredWindowIndex !== null && !skipElementDragForLinearDraw) {
+    if (hoveredWindowIndex !== null && windows[hoveredWindowIndex] && !skipElementDragForLinearDraw) {
         if (window.RealtimeManager && !RealtimeManager.tryBeginDragLock('window', hoveredWindowIndex)) {
             selectElementOnCanvas('window', hoveredWindowIndex);
             return;
@@ -100,7 +163,7 @@ canvas.addEventListener('mousedown', (e) => {
         selectElementOnCanvas('window', hoveredWindowIndex);
         return;
     }
-    if (hoveredDoorIndex !== null && !skipElementDragForLinearDraw) {
+    if (hoveredDoorIndex !== null && doors[hoveredDoorIndex] && !skipElementDragForLinearDraw) {
         if (window.RealtimeManager && !RealtimeManager.tryBeginDragLock('door', hoveredDoorIndex)) {
             selectElementOnCanvas('door', hoveredDoorIndex);
             return;
@@ -113,8 +176,8 @@ canvas.addEventListener('mousedown', (e) => {
     }
 
     if (currentTool === 'select') {
-        if (hoveredWallIndex !== null) {
-            if (e.shiftKey || e.ctrlKey || e.metaKey) {
+        if (hoveredWallIndex !== null && walls[hoveredWallIndex]) {
+            if (isMultiToggleKey) {
                 selectElementOnCanvas('wall', hoveredWallIndex, { toggleMulti: true });
                 return;
             }
@@ -133,13 +196,8 @@ canvas.addEventListener('mousedown', (e) => {
             lastMousePos = { x: clickPos.x, y: clickPos.y };
             selectElementOnCanvas('wall', hoveredWallIndex);
         } else {
-            // Padló nézetben üres kattintás csak a kijelölést törli (nem indít fal keretes kijelölést)
-            if (inFloorView) {
-                clearElementSelection();
-                return;
-            }
-            // Keretes kijelölés indítása (üres helyről húzva több falat jelöl ki egyszerre)
-            if (!e.shiftKey && !e.ctrlKey && !e.metaKey) {
+            // Keretes kijelölés indítása (üres helyről húzva több falat és bútort jelöl ki egyszerre)
+            if (!isMultiToggleKey) {
                 clearElementSelection();
             }
             boxSelectStart = { x: clickPos.x, y: clickPos.y };

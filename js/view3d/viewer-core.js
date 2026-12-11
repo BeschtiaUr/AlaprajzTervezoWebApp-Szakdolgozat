@@ -196,7 +196,7 @@ const Viewer3D = {
         this.scene.background = new THREE.Color(0xdbe4eb);
         this.scene.fog = new THREE.FogExp2(0xdbe4eb, 0.00022);
 
-        this.camera = new THREE.PerspectiveCamera(45, width / height, 1, 10000);
+        this.camera = new THREE.PerspectiveCamera(45, width / height, 4, 10000);
         this.camera.position.set(0, 560, 680);
 
         // WebGL Renderelő
@@ -222,7 +222,7 @@ const Viewer3D = {
             this.controls.target.set(0, 50, 0);
         }
 
-        // Kiegyensúlyozott, nyugodt általános fény + árnyékvető napfény (nincs plafonon átsütő ellenfény)
+        // Általános fény és árnyékvető napfény
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.14);
         this.scene.add(ambientLight);
 

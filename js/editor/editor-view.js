@@ -118,7 +118,7 @@ function switchViewMode(mode) {
     }
 
     if (mode === '3d') {
-        // Kizárólag 3D nézet
+        // Teljes 3D nézet
         if (pane2D) pane2D.style.display = 'none';
         if (splitResizer) splitResizer.style.display = 'none';
         if (pane3D) pane3D.style.display = 'flex';
@@ -130,8 +130,12 @@ function switchViewMode(mode) {
         if (left3DCameraModeGroup) left3DCameraModeGroup.style.display = 'flex';
         if (clearCanvasBtn) clearCanvasBtn.style.display = 'none';
 
-        // Jobb oldali sáv: 3D Falbeállítások + Mentés & Export
+        // Jobb oldali sáv: 3D beállítások + Mentés & Export
         if (wall3DSettingsWidget) wall3DSettingsWidget.style.display = 'flex';
+        const wallHeightControlGroup = document.getElementById('wallHeightControlGroup');
+        if (wallHeightControlGroup) {
+            wallHeightControlGroup.style.display = (currentTool === 'walls' && !isFloorEditMode) ? 'flex' : 'none';
+        }
         if (rightFurnitureCatalogWidget) rightFurnitureCatalogWidget.style.display = 'none';
         if (wallSettingsWidget) wallSettingsWidget.style.display = 'none';
         if (furnitureSettingsWidget) furnitureSettingsWidget.style.display = 'none';
@@ -159,11 +163,19 @@ function switchViewMode(mode) {
         if (left3DCameraModeGroup) left3DCameraModeGroup.style.display = 'flex';
         if (clearCanvasBtn) clearCanvasBtn.style.display = 'block';
 
-        // Jobb oldali sáv: 3D Falbeállítások + Bútorkatalógus + Dinamikus Tulajdonságok
+        // Jobb oldali sáv: 3D beállítások + Bútorkatalógus + Dinamikus Tulajdonságok
         if (wall3DSettingsWidget) wall3DSettingsWidget.style.display = 'flex';
+        const wallHeightControlGroup = document.getElementById('wallHeightControlGroup');
+        if (wallHeightControlGroup) {
+            wallHeightControlGroup.style.display = (currentTool === 'walls' && !isFloorEditMode) ? 'flex' : 'none';
+        }
         if (rightFurnitureCatalogWidget) rightFurnitureCatalogWidget.style.display = 'flex';
-        if (wallSettingsWidget) wallSettingsWidget.style.display = (currentTool === 'walls') ? 'flex' : 'none';
-        if (furnitureSettingsWidget) furnitureSettingsWidget.style.display = (currentTool === 'furniture') ? 'flex' : 'none';
+        if (wallSettingsWidget) wallSettingsWidget.style.display = (currentTool === 'walls' && !isFloorEditMode) ? 'flex' : 'none';
+        if (furnitureSettingsWidget) {
+            const meta = selectedFurnitureType && FURNITURE_CATALOG[selectedFurnitureType];
+            const hideSizeSlider = !!(meta && (meta.isGroundZone || meta.isLinearDraw));
+            furnitureSettingsWidget.style.display = (currentTool === 'furniture' && !hideSizeSlider && !isFloorEditMode) ? 'flex' : 'none';
+        }
         if (propertiesWidgetTitle) propertiesWidgetTitle.innerText = 'Tulajdonságok';
 
         updatePropertyPanelUI();
@@ -181,7 +193,7 @@ function switchViewMode(mode) {
             });
         }
     } else {
-        // Kizárólag 2D tervrajz nézet
+        // Teljes 2D tervrajz nézet
         if (pane2D) pane2D.style.display = 'flex';
         if (splitResizer) splitResizer.style.display = 'none';
         if (pane3D) pane3D.style.display = 'none';
@@ -413,6 +425,10 @@ function setActiveTool(toolId, btnElement, extraType = null, options = {}) {
     const wallSettingsWidget = document.getElementById('wallSettingsWidget');
     if (wallSettingsWidget) {
         wallSettingsWidget.style.display = (toolId === 'walls' && !isFloorEditMode) ? 'flex' : 'none';
+    }
+    const wallHeightControlGroup = document.getElementById('wallHeightControlGroup');
+    if (wallHeightControlGroup) {
+        wallHeightControlGroup.style.display = (toolId === 'walls' && !isFloorEditMode) ? 'flex' : 'none';
     }
 
     const furnitureSettingsWidget = document.getElementById('furnitureSettingsWidget');

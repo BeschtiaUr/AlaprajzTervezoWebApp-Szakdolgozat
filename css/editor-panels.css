@@ -96,20 +96,6 @@
     color: #a7f3e7;
 }
 
-.floor-pattern-box {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    margin-top: 8px;
-}
-
-.floor-pattern-box label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-muted-dark);
-    letter-spacing: 0.02em;
-}
-
 .furniture-items-list {
     display: flex;
     flex-direction: column;

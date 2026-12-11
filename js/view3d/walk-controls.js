@@ -90,7 +90,7 @@ Object.assign(Viewer3D, {
         if (document.pointerLockElement && document.exitPointerLock) {
             try {
                 document.exitPointerLock();
-            } catch (e) { /* ignore */ }
+            } catch (e) {}
         }
         this.walkState.isPointerLocked = false;
     },

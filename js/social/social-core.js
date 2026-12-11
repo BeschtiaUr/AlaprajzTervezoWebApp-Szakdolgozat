@@ -103,7 +103,7 @@ const SocialManager = {
         if (!user || typeof db === 'undefined') return;
         try {
             await this.writePresenceProfile(user, false);
-        } catch (e) { /* ignore */ }
+        } catch (e) {}
     },
 
     onUserSignedOut() {
@@ -314,7 +314,7 @@ const SocialManager = {
                         this.renderShareModalContent();
                     }
                 },
-                () => { /* ignore */ }
+                () => {}
             );
         });
     },

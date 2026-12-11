@@ -238,7 +238,7 @@ function isPointInAnyRoomPoly(px, py, rooms) {
 
 // Zóna fal-szabály ellenőrzése (indoor / outdoor / free)
 // 'indoor': teljes egészében zárt falakon belül kell lennie
-// 'outdoor': sehol sem lóghat be zárt falakon belülre (és nem foglalhat magába zárt helyiséget sem)
+// 'outdoor': nem lóghat be zárt falakon belülre
 function validateGroundZonePlacement(rect, scope, srcNodes = nodes, srcWalls = walls) {
     if (!rect || !Number.isFinite(rect.x) || !Number.isFinite(rect.y) || rect.w < 4 || rect.h < 4) {
         return { valid: false, reason: 'Túl kicsi kijelölt terület!' };

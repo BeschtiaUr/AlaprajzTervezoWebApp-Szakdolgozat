@@ -99,6 +99,10 @@ window.addEventListener('keydown', (e) => {
     }
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (typeof hasGroupSelection === 'function' && hasGroupSelection() && deleteSelectedElementBtn) {
+            deleteSelectedElementBtn.click();
+            return;
+        }
         if (hoveredWallIndex !== null && (currentTool === 'walls' || currentTool === 'select')) {
             if (window.RealtimeManager && !RealtimeManager.canMutateElement('wall', hoveredWallIndex)) return;
             const delMeta = window.RealtimeManager ? RealtimeManager.getElementLockMeta('wall', hoveredWallIndex) : null;
@@ -140,8 +144,11 @@ window.addEventListener('keydown', (e) => {
             if (window.RealtimeManager && delMeta) RealtimeManager.syncDeleteElement('door', delMeta);
         } else if (selectedElement && selectedElement.type !== null) {
             deleteSelectedElementBtn.click();
+            return;
         }
+        if (window.AppStore) AppStore.saveToLocalCache();
         notify3DSceneChanged(true);
+        updateDataBar();
     }
 
     if (e.key === 'r' || e.key === 'R') {
@@ -196,8 +203,13 @@ if (saveToCloudBtn) {
 
 if (backToMenuBtn) {
     backToMenuBtn.addEventListener('click', async () => {
+        if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+            try {
+                await RealtimeManager.flushPendingDragSync();
+                await RealtimeManager._commitChain.catch(() => {});
+            } catch (e) {}
+        }
         if (window.AppStore) AppStore.saveToLocalCache();
-        // Ha már létező felhős terven van mentetlen módosítás, kilépés előtt mentsük el
         if (currentPlanId && window.AppStore && !AppStore.state.project.isCloudSynced &&
             typeof auth !== 'undefined' && auth.currentUser && navigator.onLine &&
             typeof saveFloorplan === 'function') {
@@ -206,6 +218,10 @@ if (backToMenuBtn) {
         if (window.RealtimeManager && RealtimeManager.isInLobby()) {
             await RealtimeManager.leaveLobby({ closeForAll: false, silent: false });
         }
+        if (typeof setFloorEditMode === 'function' && isFloorEditMode) {
+            setFloorEditMode(false, { skipRestoreTool: true });
+        }
+        if (window.AppStore) AppStore.resetEditorSession();
         if (typeof switchScreen === 'function') {
             switchScreen('dashboard');
         } else {
@@ -216,7 +232,7 @@ if (backToMenuBtn) {
     });
 }
 
-// Oldal frissítése vagy bezárása előtt biztosítsuk a legutolsó helyi mentést
+// Bezárás / frissítés előtti helyi mentés
 window.addEventListener('beforeunload', () => {
     if (window.AppStore && AppStore.state.navigation.activeScreen === 'editor') {
         AppStore.saveToLocalCache();
@@ -561,7 +577,7 @@ if (saveAsPDFBtn) {
         }
         const activeCanvas = getActiveExportCanvas(3);
         const { jsPDF } = window.jspdf;
-        // Nagy felbontású veszteségmentes PNG beágyazása fekvő A4/egyedi arányú lapra (300 DPI minőséghez)
+        // Nagy felbontású PNG beágyazása arányos PDF lapra
         const orientation = activeCanvas.width >= activeCanvas.height ? 'l' : 'p';
         const pdf = new jsPDF({
             orientation,

@@ -11,41 +11,169 @@ function getSelectedWallTargets() {
     return [];
 }
 
-function selectElementOnCanvas(type, index, options = {}) {
-    let nextWallIndices = [];
-    let nextElemType = type;
-    let nextIndex = index;
-
-    if (type === 'wall' && options.toggleMulti) {
-        const current = getSelectedWallTargets();
-        const pos = current.indexOf(index);
-        if (pos !== -1) {
-            current.splice(pos, 1);
-        } else if (walls[index]) {
-            current.push(index);
-        }
-        nextWallIndices = current;
-        if (current.length > 0) {
-            nextElemType = 'wall';
-            nextIndex = current[current.length - 1];
-        } else {
-            nextElemType = null;
-            nextIndex = null;
-        }
-    } else if (type === 'wall') {
-        nextWallIndices = walls[index] ? [index] : [];
+function getSelectedFurnitureTargets() {
+    if (Array.isArray(selectedFurnitureIndices) && selectedFurnitureIndices.length > 0) {
+        return selectedFurnitureIndices.filter(idx => Number.isInteger(idx) && furnitures[idx]);
     }
+    if (selectedElement && selectedElement.type === 'furniture' && furnitures[selectedElement.index]) {
+        return [selectedElement.index];
+    }
+    return [];
+}
+
+function hasGroupSelection() {
+    return (getSelectedWallTargets().length + getSelectedFurnitureTargets().length) > 1;
+}
+
+function getFurnitureWorldCorners(f) {
+    if (!f) return [];
+    const ang = f.angle || 0;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const toWorld = (lx, ly) => ({ x: f.x + lx * c - ly * s, y: f.y + lx * s + ly * c });
+    if (typeof isStairType === 'function' && isStairType(f.type) && typeof computeParametricStairGeometry === 'function') {
+        const b = computeParametricStairGeometry(f).bounds;
+        if (b && Number.isFinite(b.minX) && Number.isFinite(b.maxX)) {
+            return [
+                toWorld(b.minX, b.minY),
+                toWorld(b.maxX, b.minY),
+                toWorld(b.maxX, b.maxY),
+                toWorld(b.minX, b.maxY)
+            ];
+        }
+    }
+    const dims = (typeof getFurnitureDimensions === 'function')
+        ? getFurnitureDimensions(f)
+        : { w: f.w || 50, h: f.h || 50 };
+    const hw = dims.w / 2;
+    const hh = dims.h / 2;
+    return [toWorld(-hw, -hh), toWorld(hw, -hh), toWorld(hw, hh), toWorld(-hw, hh)];
+}
+
+function furnitureIntersectsRect(f, x0, y0, x1, y1, requireFullContain = false) {
+    if (!f) return false;
+    const corners = getFurnitureWorldCorners(f);
+    if (corners.length === 0) return false;
+    if (requireFullContain) {
+        const tol = 12;
+        return corners.every(pt => pointInRect(pt.x, pt.y, x0 - tol, y0 - tol, x1 + tol, y1 + tol));
+    }
+    if (pointInRect(f.x, f.y, x0, y0, x1, y1)) return true;
+    for (let i = 0; i < corners.length; i++) {
+        if (pointInRect(corners[i].x, corners[i].y, x0, y0, x1, y1)) return true;
+    }
+    for (let i = 0; i < corners.length; i++) {
+        const a = corners[i];
+        const b = corners[(i + 1) % corners.length];
+        if (segmentIntersectsRect(a.x, a.y, b.x, b.y, x0, y0, x1, y1)) return true;
+    }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    corners.forEach(pt => {
+        if (pt.x < minX) minX = pt.x;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.y > maxY) maxY = pt.y;
+    });
+    return !(maxX < x0 || minX > x1 || maxY < y0 || minY > y1);
+}
+
+function getGroupSelectionBounds() {
+    const wallTargets = getSelectedWallTargets();
+    const furnTargets = getSelectedFurnitureTargets();
+    if (wallTargets.length + furnTargets.length <= 1) return null;
+
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const pushPt = (x, y) => {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+    };
+
+    wallTargets.forEach(wIdx => {
+        const w = walls[wIdx];
+        if (!w) return;
+        const n1 = nodes[w.startNode], n2 = nodes[w.endNode];
+        if (!n1 || !n2) return;
+        const pad = (w.thickness || 20) / 2;
+        pushPt(n1.x - pad, n1.y - pad);
+        pushPt(n1.x + pad, n1.y + pad);
+        pushPt(n2.x - pad, n2.y - pad);
+        pushPt(n2.x + pad, n2.y + pad);
+    });
+    furnTargets.forEach(fIdx => {
+        const f = furnitures[fIdx];
+        if (!f) return;
+        getFurnitureWorldCorners(f).forEach(pt => pushPt(pt.x, pt.y));
+    });
+
+    if (!Number.isFinite(minX)) return null;
+    return { minX, maxX, minY, maxY };
+}
+
+function selectGroupElements(wallList, furnList, append = false) {
+    const wSet = new Set(append ? getSelectedWallTargets() : []);
+    const fSet = new Set(append ? getSelectedFurnitureTargets() : []);
+    (wallList || []).forEach(i => { if (Number.isInteger(i) && walls[i]) wSet.add(i); });
+    (furnList || []).forEach(i => { if (Number.isInteger(i) && furnitures[i]) fSet.add(i); });
+    const nextWalls = Array.from(wSet).sort((a, b) => a - b);
+    const nextFurns = Array.from(fSet).sort((a, b) => a - b);
+
+    if (window.AppStore && typeof AppStore.dispatch === 'function') {
+        AppStore.dispatch('SELECT_GROUP', {
+            wallIndices: nextWalls,
+            furnitureIndices: nextFurns,
+            immediate3D: false
+        });
+    } else {
+        selectedWallIndices = nextWalls;
+        selectedFurnitureIndices = nextFurns;
+        if (nextWalls.length > 0 && nextFurns.length > 0) {
+            selectedElement = { type: 'group', index: 0 };
+        } else if (nextWalls.length > 0) {
+            selectedElement = { type: 'wall', index: nextWalls[nextWalls.length - 1] };
+        } else if (nextFurns.length > 0) {
+            selectedElement = { type: 'furniture', index: nextFurns[nextFurns.length - 1] };
+        } else {
+            selectedElement = { type: null, index: null };
+        }
+        updatePropertyPanelUI();
+        draw();
+        notify3DSceneChanged();
+    }
+}
+
+function selectElementOnCanvas(type, index, options = {}) {
+    if (options.toggleMulti && (type === 'wall' || type === 'furniture')) {
+        const curWalls = getSelectedWallTargets();
+        const curFurns = getSelectedFurnitureTargets();
+        if (type === 'wall') {
+            const pos = curWalls.indexOf(index);
+            if (pos !== -1) curWalls.splice(pos, 1);
+            else if (walls[index]) curWalls.push(index);
+        } else if (type === 'furniture') {
+            const pos = curFurns.indexOf(index);
+            if (pos !== -1) curFurns.splice(pos, 1);
+            else if (furnitures[index]) curFurns.push(index);
+        }
+        selectGroupElements(curWalls, curFurns, false);
+        return;
+    }
+
+    const nextWallIndices = (type === 'wall' && walls[index]) ? [index] : [];
+    const nextFurnIndices = (type === 'furniture' && furnitures[index]) ? [index] : [];
 
     if (window.AppStore && typeof AppStore.dispatch === 'function') {
         AppStore.dispatch('SELECT_ELEMENT', {
-            elemType: nextElemType,
-            index: nextIndex,
+            elemType: type,
+            index,
             wallIndices: nextWallIndices,
+            furnitureIndices: nextFurnIndices,
             immediate3D: false
         });
     } else {
         selectedWallIndices = nextWallIndices;
-        selectedElement = { type: nextElemType, index: nextIndex };
+        selectedFurnitureIndices = nextFurnIndices;
+        selectedElement = { type, index };
         updatePropertyPanelUI();
         draw();
         notify3DSceneChanged();
@@ -53,22 +181,7 @@ function selectElementOnCanvas(type, index, options = {}) {
 }
 
 function selectMultipleWalls(indices, append = false) {
-    const base = append ? getSelectedWallTargets() : [];
-    const set = new Set(base);
-    (indices || []).forEach(i => {
-        if (Number.isInteger(i) && walls[i]) set.add(i);
-    });
-    const list = Array.from(set).sort((a, b) => a - b);
-
-    if (window.AppStore && typeof AppStore.dispatch === 'function') {
-        AppStore.dispatch('SELECT_WALLS', { indices: list, immediate3D: false });
-    } else {
-        selectedWallIndices = list;
-        selectedElement = list.length > 0 ? { type: 'wall', index: list[list.length - 1] } : { type: null, index: null };
-        updatePropertyPanelUI();
-        draw();
-        notify3DSceneChanged();
-    }
+    selectGroupElements(indices, append ? getSelectedFurnitureTargets() : [], append);
 }
 
 function clearElementSelection() {
@@ -77,6 +190,8 @@ function clearElementSelection() {
     } else {
         selectedElement = { type: null, index: null };
         selectedWallIndices = [];
+        selectedFurnitureIndices = [];
+        groupDragState = null;
         boxSelectStart = null;
         boxSelectCurrent = null;
         updatePropertyPanelUI();
@@ -127,6 +242,7 @@ function updatePropertyPanelUI() {
     const editorBox = document.getElementById('dynamicPropertyEditor');
     const titleBadge = document.getElementById('propElementTitle');
 
+    const groupFields = document.getElementById('propGroupFields');
     const wallFields = document.getElementById('propWallFields');
     const winFields = document.getElementById('propWindowFields');
     const doorFields = document.getElementById('propDoorFields');
@@ -140,6 +256,7 @@ function updatePropertyPanelUI() {
         return;
     }
 
+    if (groupFields) groupFields.style.display = 'none';
     wallFields.style.display = 'none';
     winFields.style.display = 'none';
     doorFields.style.display = 'none';
@@ -165,7 +282,20 @@ function updatePropertyPanelUI() {
     const delBtn = document.getElementById('deleteSelectedElementBtn');
     if (delBtn) delBtn.innerText = 'Kijelölt elem törlése';
 
-    if (type === 'wall') {
+    const multiFurnTargets = (type === 'furniture') ? getSelectedFurnitureTargets() : [];
+    if (type === 'group' || (type === 'furniture' && multiFurnTargets.length > 1)) {
+        const wallTargets = getSelectedWallTargets();
+        const furnTargets = getSelectedFurnitureTargets();
+        const total = wallTargets.length + furnTargets.length;
+        if (total === 0) return clearElementSelection();
+        if (wallTargets.length > 0 && furnTargets.length > 0) {
+            titleBadge.innerText = `Kijelölve: ${wallTargets.length} fal, ${furnTargets.length} elem`;
+        } else {
+            titleBadge.innerText = `Kijelölve: ${furnTargets.length} elem`;
+        }
+        if (groupFields) groupFields.style.display = 'flex';
+        if (delBtn) delBtn.innerText = `Kijelölt elemek törlése (${total})`;
+    } else if (type === 'wall') {
         const wallTargets = getSelectedWallTargets();
         if (wallTargets.length === 0) return clearElementSelection();
         const isMulti = wallTargets.length > 1;

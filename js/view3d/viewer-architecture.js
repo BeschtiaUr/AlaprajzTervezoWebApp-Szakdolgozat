@@ -405,11 +405,11 @@ Object.assign(Viewer3D, {
         const innerW = Math.max(8, w - 2 * frameThick);
         const innerH = Math.max(15, doorH - frameThick);
 
-        // Ajtótok (bal, jobb, felső) és küszöb
-        this.addBoxBottom(group, frameThick, doorH, frameDepth, this.materials.doorFrame, -w / 2 + frameThick / 2, 0, 0, true, true);
-        this.addBoxBottom(group, frameThick, doorH, frameDepth, this.materials.doorFrame, w / 2 - frameThick / 2, 0, 0, true, true);
-        this.addBoxBottom(group, w + 2, frameThick, frameDepth, this.materials.doorFrame, 0, doorH - frameThick, 0, true, true);
-        this.addBoxBottom(group, innerW, 1.2, wallT + 2, this.materials.doorThreshold, 0, 0, 0, false, true);
+        // Ajtótok (bal, jobb oszlop a szemöldök aljáig + felső szemöldök) és küszöb
+        this.addBoxBottom(group, frameThick, innerH, frameDepth, this.materials.doorFrame, -w / 2 + frameThick / 2, 0, 0, true, true);
+        this.addBoxBottom(group, frameThick, innerH, frameDepth, this.materials.doorFrame, w / 2 - frameThick / 2, 0, 0, true, true);
+        this.addBoxBottom(group, w + 2, frameThick, frameDepth, this.materials.doorFrame, 0, innerH, 0, true, true);
+        this.addBoxBottom(group, innerW, 1.15, wallT + 2, this.materials.doorThreshold, 0, 0.05, 0, false, true);
 
         // Nyitásirány 100%-ban megegyezik a 2D drawDoor logikával (doorRotation: 0..3)
         const rot = doorRotation || 0;

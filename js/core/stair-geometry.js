@@ -90,7 +90,7 @@ function computeParametricStairGeometry(fOrSegments) {
     const landings = [];
     const arrowPath = [];
 
-    // Első kar indulópontja: (0, +firstLen/2), irány -Y (-PI/2), így egyenes lépcsőnél a közép (0, 0)
+    // Első kar indulópontja: (0, +firstLen/2), irány -Y (-PI/2)
     let curX = 0;
     let curY = segSpecs[0].length / 2;
     let curAngle = -Math.PI / 2;

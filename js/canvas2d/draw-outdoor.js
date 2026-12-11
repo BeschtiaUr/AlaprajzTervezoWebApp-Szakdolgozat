@@ -15,11 +15,13 @@ function drawOutdoorItem2D(type, w, h, hw, hh, furnObj, isSelected) {
                 drawGroundPattern2D(ctx, pat, -hw, -hh, w, h);
                 ctx.restore();
             }
-            ctx.strokeStyle = isSelected ? '#f39c12' : 'rgba(61, 155, 142, 0.85)';
-            ctx.lineWidth = isSelected ? 2.4 : 1.6;
-            ctx.setLineDash(isSelected ? [] : [7, 4]);
-            ctx.strokeRect(-hw, -hh, w, h);
-            ctx.setLineDash([]);
+            if (typeof isFloorEditMode !== 'undefined' && isFloorEditMode) {
+                ctx.strokeStyle = isSelected ? '#f39c12' : 'rgba(61, 155, 142, 0.85)';
+                ctx.lineWidth = isSelected ? 2.4 : 1.6;
+                ctx.setLineDash(isSelected ? [] : [7, 4]);
+                ctx.strokeRect(-hw, -hh, w, h);
+                ctx.setLineDash([]);
+            }
             break;
         }
         case 'floor_cutout': {

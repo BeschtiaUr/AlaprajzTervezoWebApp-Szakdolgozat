@@ -41,12 +41,18 @@ function draw() {
                 const pass = getGroundPass(f.type);
                 if (pass !== targetPass) return;
                 const isFloorModifier = (pass === 0 || pass === 2);
-                // Normál 2D nézetben a (+)/(-) födém-módosító keretek nem zavarják a tervrajzot;
-                // Padló nézetben pedig csak a (+)/(-) módosítók látszanak élesen
-                if (!inFloorView && isFloorModifier) return;
-                if (inFloorView && !isFloorModifier) return;
-                const isSelected = selectedElement && selectedElement.type === 'furniture' && selectedElement.index === index;
-                const remoteLock = (window.RealtimeManager && RealtimeManager.isInLobby())
+                const isIndoorFloorZone = (f.type === 'floor_zone');
+                const slabPat = (pass === 0 && typeof getGroundZonePattern === 'function')
+                    ? getGroundZonePattern(f)
+                    : 'smooth';
+                const multiFurnSelected = Array.isArray(selectedFurnitureIndices) && selectedFurnitureIndices.includes(index);
+                // Padló nézetben az összes padlóelem szerkeszthető; normál 2D-ben a mintás lapok háttérként látszanak
+                if (inFloorView && !isFloorModifier && !isIndoorFloorZone) return;
+                if (!inFloorView && pass === 2 && !multiFurnSelected) return;
+                if (!inFloorView && pass === 0 && slabPat === 'smooth' && !multiFurnSelected) return;
+                const isInteractive = inFloorView ? (isFloorModifier || isIndoorFloorZone) : (!isFloorModifier || multiFurnSelected);
+                const isSelected = isInteractive && (multiFurnSelected || (selectedElement && selectedElement.type === 'furniture' && selectedElement.index === index));
+                const remoteLock = (isInteractive && window.RealtimeManager && RealtimeManager.isInLobby())
                     ? RealtimeManager.getRemoteLockForElement(currentFloor, 'furniture', index)
                     : null;
                 const dims = getFurnitureDimensions(f);
@@ -62,7 +68,7 @@ function draw() {
                 } else if (isSelected) {
                     ctx.shadowColor = '#f39c12';
                     ctx.shadowBlur = 14;
-                } else if (index === hoveredFurnitureIndex || index === draggedFurnitureIndex) {
+                } else if (isInteractive && (index === hoveredFurnitureIndex || index === draggedFurnitureIndex)) {
                     ctx.shadowColor = '#ff4444';
                     ctx.shadowBlur = 12;
                 } else {
@@ -296,7 +302,8 @@ function draw() {
             .sort((a, b) => a.layer - b.layer);
 
         orderedFurnIndices.forEach(({ f, index }) => {
-            const isSelected = selectedElement && selectedElement.type === 'furniture' && selectedElement.index === index;
+            const multiFurnSelected = Array.isArray(selectedFurnitureIndices) && selectedFurnitureIndices.includes(index);
+            const isSelected = multiFurnSelected || (selectedElement && selectedElement.type === 'furniture' && selectedElement.index === index);
             const remoteLock = (window.RealtimeManager && RealtimeManager.isInLobby())
                 ? RealtimeManager.getRemoteLockForElement(currentFloor, 'furniture', index)
                 : null;
@@ -631,7 +638,25 @@ function draw() {
             });
         }
 
-        // Több fal keretes kijelölése (Box Select)
+        // Csoportosan kijelölt elemek befoglaló kerete
+        if (!boxSelectStart && typeof getGroupSelectionBounds === 'function') {
+            const gb = getGroupSelectionBounds();
+            if (gb) {
+                const invZ = 1 / Math.max(0.25, zoomFactor);
+                const pad = 8 * invZ;
+                ctx.save();
+                ctx.strokeStyle = 'rgba(243, 156, 18, 0.85)';
+                ctx.fillStyle = 'rgba(243, 156, 18, 0.05)';
+                ctx.lineWidth = 1.5 * invZ;
+                ctx.setLineDash([7 * invZ, 4 * invZ]);
+                ctx.fillRect(gb.minX - pad, gb.minY - pad, (gb.maxX - gb.minX) + pad * 2, (gb.maxY - gb.minY) + pad * 2);
+                ctx.strokeRect(gb.minX - pad, gb.minY - pad, (gb.maxX - gb.minX) + pad * 2, (gb.maxY - gb.minY) + pad * 2);
+                ctx.setLineDash([]);
+                ctx.restore();
+            }
+        }
+
+        // Több elem keretes kijelölése (Box Select)
         if (boxSelectStart && boxSelectCurrent) {
             const invZ = 1 / Math.max(0.25, zoomFactor);
             const rx = Math.min(boxSelectStart.x, boxSelectCurrent.x);
@@ -657,6 +682,6 @@ function draw() {
 
     ctx.restore();
 
-    // Csatlakozott munkatársak valós idejű kurzorai (képernyőtérben, zoom-független olvasható méretben)
+    // Csatlakozott munkatársak valós idejű kurzorai képernyőtérben
     drawRemoteCursors();
 }

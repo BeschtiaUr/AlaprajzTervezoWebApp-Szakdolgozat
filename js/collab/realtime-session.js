@@ -115,6 +115,24 @@ Object.assign(RealtimeManager, {
             this.subscribeToLobby(lobbyId);
             this.startHeartbeat();
             this.updateReadOnlyBanner();
+
+            // Ha felhős tervhez készült a lobbi, jegyezzük be rá az aktuális lobbi azonosítóját
+            if (linkedPlanId) {
+                if (window.AppStore && !AppStore.state.project.isCloudSynced &&
+                    typeof currentPlanId !== 'undefined' && currentPlanId === linkedPlanId &&
+                    typeof saveFloorplan === 'function') {
+                    saveFloorplan({ silent: true }).then((ok) => {
+                        if (!ok) {
+                            db.collection('floorplans').doc(linkedPlanId).update({ activeLobbyId: lobbyId }).catch(() => {});
+                        }
+                    }).catch(() => {});
+                } else {
+                    db.collection('floorplans').doc(linkedPlanId).update({
+                        activeLobbyId: lobbyId
+                    }).catch(() => {});
+                }
+            }
+
             if (!options || !options.silentToast) {
                 this.showToast(`Közös lobbi létrehozva (${lobbyId}) – élő 2D szinkronizáció aktív!`);
             }
@@ -289,6 +307,55 @@ Object.assign(RealtimeManager, {
             });
             if (options.fromInviteLink) this.openLobbyModal();
             return false;
+        }
+    },
+
+    // Ellenőrzi, hogy az activeLobbyId él-e és van-e benne más online szerkesztő
+    async checkLobbyJoinableForPlan(lobbyId, planData) {
+        if (!lobbyId || !planData || !planData.id || typeof db === 'undefined') {
+            return { joinable: false, reason: 'missing' };
+        }
+        try {
+            const lobbyRef = db.collection('lobbies').doc(lobbyId);
+            const lobbyDoc = await lobbyRef.get();
+            if (!lobbyDoc.exists) {
+                return { joinable: false, reason: 'not_found' };
+            }
+
+            const lobbyData = lobbyDoc.data() || {};
+            if (lobbyData.status !== 'active') {
+                return { joinable: false, reason: 'closed', lobbyData };
+            }
+            if (lobbyData.planId && lobbyData.planId !== planData.id) {
+                return { joinable: false, reason: 'plan_mismatch', lobbyData };
+            }
+
+            const partSnap = await lobbyRef.collection('participants').get();
+            const now = Date.now();
+            const myUid = this.getMyUid();
+            let hasOtherOnline = false;
+
+            if (partSnap && typeof partSnap.forEach === 'function') {
+                partSnap.forEach(pDoc => {
+                    const p = pDoc.data();
+                    if (!p || p.isOnline === false) return;
+                    const uid = p.uid || pDoc.id;
+                    if (uid === myUid) return;
+                    const lastMs = (p.lastSeen && typeof p.lastSeen.toMillis === 'function')
+                        ? p.lastSeen.toMillis()
+                        : (p.lastSeenClientMs || 0);
+                    if (lastMs > 0 && (now - lastMs) < this.STALE_PARTICIPANT_MS) {
+                        hasOtherOnline = true;
+                    }
+                });
+            }
+
+            if (!hasOtherOnline) {
+                return { joinable: false, reason: 'empty', lobbyData };
+            }
+            return { joinable: true, reason: 'active', lobbyData };
+        } catch (err) {
+            return { joinable: false, reason: 'error', error: err };
         }
     },
 

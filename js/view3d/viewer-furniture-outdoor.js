@@ -1,6 +1,6 @@
 // 3D padlózónák és kültéri kerti elemek (fák, hinta, homokozó, kerítés, grill)
 Object.assign(Viewer3D, {
-    buildOutdoorOrZone3D(f, group, w, d, hw, hd, M, floorStep) {
+    buildOutdoorOrZone3D(f, group, w, d, hw, hd, M, floorStep, zoneOrder = 0) {
         let approxHeight = null;
         switch (f.type) {
             // Padlózónák és kültéri elemek
@@ -16,27 +16,30 @@ Object.assign(Viewer3D, {
                     : 'parquet';
                 const topMat = this.createTiledFloorMaterial(pat, w, d);
                 const sideMat = (pat === 'water') ? M.pondRim : this.materials.basePlate;
-                // Finom rétegzés Z-fighting ellen, ha pl. kavicsos utat vagy tavat húzunk fűre
+                // Enyhe szintbeli eltolás az alap padló és egymást fedő zónák elválasztásához
                 const layerOffsets = {
-                    grass: 0.08,
-                    soil: 0.16,
-                    sand: 0.22,
-                    gravel: 0.28,
-                    paving: 0.34,
-                    water: 0.40
+                    grass: 0.12,
+                    soil: 0.22,
+                    sand: 0.30,
+                    gravel: 0.38,
+                    paving: 0.46,
+                    water: 0.54
                 };
-                const baseY = layerOffsets[pat] !== undefined ? layerOffsets[pat] : 0.14;
-                const zoneH = 0.55;
+                const orderLift = (zoneOrder % 16) * 0.03;
+                const baseY = (layerOffsets[pat] !== undefined ? layerOffsets[pat] : 0.28) + orderLift;
+                const zoneH = 0.45;
                 this.addBoxBottom(group, w, zoneH, d, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat], 0, baseY, 0, false, true);
 
-                // Kerti tó / medence esetén vékony kőszegély a kerület mentén
+                // Kerti tó / medence kőszegélye (átfedés nélküli sarkokkal)
                 if (pat === 'water') {
                     const rimT = 3.2;
                     const rimH = 2.4;
-                    this.addBoxBottom(group, w + rimT, rimH, rimT, M.pondRim, 0, baseY, -hd - rimT / 2 + 0.5);
-                    this.addBoxBottom(group, w + rimT, rimH, rimT, M.pondRim, 0, baseY, hd + rimT / 2 - 0.5);
-                    this.addBoxBottom(group, rimT, rimH, d, M.pondRim, -hw - rimT / 2 + 0.5, baseY, 0);
-                    this.addBoxBottom(group, rimT, rimH, d, M.pondRim, hw + rimT / 2 - 0.5, baseY, 0);
+                    const rimSpanX = w + rimT * 2 - 1.0;
+                    const rimSideD = Math.max(2, d - 1.0);
+                    this.addBoxBottom(group, rimSpanX, rimH, rimT, M.pondRim, 0, baseY, -hd - rimT / 2 + 0.5);
+                    this.addBoxBottom(group, rimSpanX, rimH, rimT, M.pondRim, 0, baseY, hd + rimT / 2 - 0.5);
+                    this.addBoxBottom(group, rimT, rimH, rimSideD, M.pondRim, -hw - rimT / 2 + 0.5, baseY, 0);
+                    this.addBoxBottom(group, rimT, rimH, rimSideD, M.pondRim, hw + rimT / 2 - 0.5, baseY, 0);
                     approxHeight = 3.2;
                 } else {
                     approxHeight = 1.6;
@@ -175,15 +178,15 @@ Object.assign(Viewer3D, {
                 [-lx, lx].forEach(x => {
                     this.addBoxBottom(group, 2.4, seatH, 2.4, M.darkMetal, x, 0, hd - 3);
                     this.addBoxBottom(group, 2.4, backH, 2.4, M.darkMetal, x, 0, -hd + 3);
-                    this.addBoxBottom(group, 2.4, 2.4, d - 4, M.darkMetal, x, seatH - 2.4, 0);
+                    this.addBoxBottom(group, 2.2, 2.4, Math.max(2, d - 8.4), M.darkMetal, x, seatH - 2.4, 0);
                 });
                 // 3 ülőléc
                 [-0.25, 0.08, 0.4].forEach(zf => {
                     this.addBoxBottom(group, w, 2.2, d * 0.24, M.swingWood, 0, seatH, zf * d);
                 });
-                // 2 háttámla léc
+                // 2 háttámla léc (tisztán a hátsó lábak elülső síkján)
                 [seatH + 7, seatH + 15].forEach(by => {
-                    this.addBoxBottom(group, w, 5.2, 2.2, M.swingWood, 0, by, -hd + 3.2);
+                    this.addBoxBottom(group, w, 5.2, 2.0, M.swingWood, 0, by, -hd + 5.25);
                 });
                 approxHeight = backH + 2;
                 break;
@@ -206,7 +209,7 @@ Object.assign(Viewer3D, {
                 const picketCount = Math.max(1, Math.floor(w / picketStep));
                 for (let i = 0; i < picketCount; i++) {
                     const px = -hw + ((i + 0.5) / picketCount) * w;
-                    slatBoxes.push({ w: 4.6, h: fenceH - 4, d: 1.6, x: px, bottomY: 2, z: 1.4 });
+                    slatBoxes.push({ w: 4.6, h: fenceH - 4, d: 1.6, x: px, bottomY: 2, z: 2.95 });
                 }
 
                 if (typeof this.addMergedBoxesBottom === 'function') {

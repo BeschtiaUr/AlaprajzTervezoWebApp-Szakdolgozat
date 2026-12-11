@@ -470,16 +470,22 @@ Object.assign(RealtimeManager, {
         if (floorIdx !== currentFloor) {
             const prevHist = (floorPlans[floorIdx] && floorPlans[floorIdx].historyStack) ? floorPlans[floorIdx].historyStack : [];
             floorPlans[floorIdx] = { ...JSON.parse(JSON.stringify(normalized)), historyStack: prevHist };
-            if (!isSelfEcho && typeof showAllFloors3D !== 'undefined' && showAllFloors3D && floorIdx < currentFloor) {
+            if (window.AppStore) {
+                AppStore.state.project.isCloudSynced = false;
+                AppStore.saveToLocalCache();
+            }
+            if (typeof showAllFloors3D !== 'undefined' && showAllFloors3D && floorIdx < currentFloor) {
                 if (typeof notify3DSceneChanged === 'function') notify3DSceneChanged();
             }
             return;
         }
 
-        if (isSelfEcho) return;
-
         // Aktuális szint azonnali frissítése 2D-ben és 3D / Osztott nézetben egyaránt
         this.applyFloorToLiveGlobals(normalized, true);
+        if (window.AppStore) {
+            AppStore.state.project.isCloudSynced = false;
+            AppStore.saveToLocalCache();
+        }
         if (typeof draw === 'function') draw();
         if (typeof notify3DSceneChanged === 'function') notify3DSceneChanged();
 

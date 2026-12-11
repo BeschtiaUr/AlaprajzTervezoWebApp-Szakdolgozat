@@ -12,7 +12,7 @@ Object.assign(Viewer3D, {
                 if (geom) {
                     const treadThick = 2.2;
 
-                    // Törésponti pihenők (Z-fighting nélküli rétegezés: alsó tartólap + felső járófelület)
+                    // Törésponti pihenők (alsó tartólap + külön felső járófelület)
                     geom.landings.forEach(la => {
                         if (!la.poly || la.poly.length < 3) return;
                         const landY = la.fHeight * totalRise;
@@ -35,7 +35,7 @@ Object.assign(Viewer3D, {
                         deckMesh.receiveShadow = true;
                         group.add(deckMesh);
 
-                        // Felső járófelület: [landY - 2.2, landY] (nincs Z-fighting)
+                        // Felső járófelület: [landY - 2.2, landY]
                         const treadGeo = new THREE.ExtrudeGeometry(shape, { depth: treadThick, bevelEnabled: false });
                         const treadMesh = new THREE.Mesh(treadGeo, M.stairTread);
                         treadMesh.rotation.x = -Math.PI / 2;

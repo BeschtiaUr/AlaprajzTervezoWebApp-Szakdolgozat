@@ -371,18 +371,6 @@
                 <p>Aktuális szint <span><span id="currentFloorDisplay">1</span>. emelet</span></p>
             </div>
             <button id="toggleLowerFloorGhostBtn" class="isDrawing-btn" style="margin-top: 6px; width: 100%;" title="Felsőbb szinten halványan megjeleníti az alatta lévő szint falait és lépcsőit, és tapad a sarkokhoz">Alsó szint halványan: Ki</button>
-            <div class="floor-pattern-box">
-                <label for="floorPatternSelect">Szint alap padlómintája</label>
-                <select id="floorPatternSelect" class="prop-select">
-                    <option value="smooth">Alap (egyszínű)</option>
-                    <option value="parquet">Parketta (fa)</option>
-                    <option value="herringbone">Halszálka parketta</option>
-                    <option value="tile">Járólap / csempe</option>
-                    <option value="checker">Sakktábla padló</option>
-                    <option value="marble">Márvány</option>
-                    <option value="concrete">Beton / kő</option>
-                </select>
-            </div>
 
             <div class="sidebar-bottom-actions">
                 <button id="clearBtn" class="sidebar-action-btn danger">Vászon törlése</button>
@@ -451,14 +439,16 @@
         <!-- Jobb oldali dinamikus sáv -->
         <div class="right-sidebar">
 
-            <!-- 3D falbeállítások panel -->
+            <!-- 3D beállítások panel -->
             <div class="toolbar" id="wall3DSettingsWidget" style="display: none;">
-                <h2>3D falbeállítások</h2>
-                <div class="slider-header-row">
-                    <span>Falmagasság (cm)</span>
-                    <input type="number" id="wallHeightInputCm" value="270" min="100" max="500" step="10" class="mini-num-input">
+                <h2>3D beállítások</h2>
+                <div id="wallHeightControlGroup" style="display: none;">
+                    <div class="slider-header-row">
+                        <span>Falmagasság (cm)</span>
+                        <input type="number" id="wallHeightInputCm" value="270" min="100" max="500" step="10" class="mini-num-input">
+                    </div>
+                    <input type="range" id="wallHeightSliderCm" min="100" max="500" step="10" value="270">
                 </div>
-                <input type="range" id="wallHeightSliderCm" min="100" max="500" step="10" value="270">
                 <label class="checkbox-row" title="Bekapcsolva az aktuális szint alatt lévő szintek is megjelennek; a felette lévő szintek rejtve maradnak.">
                     <input type="checkbox" id="showAllFloors3DCheckbox" checked>
                     <span>Alsóbb szintek megjelenítése 3D-ben</span>
@@ -509,6 +499,10 @@
                     </div>
 
                     <div id="propLockBanner" class="prop-lock-banner" style="display: none;"></div>
+
+                    <div id="propGroupFields" class="prop-group" style="display: none;">
+                        <small class="prop-multi-hint">Húzd el bármelyik kijelölt elemet vagy a kijelölési keretet a csoportos mozgatáshoz.</small>
+                    </div>
 
                     <div id="propWallFields" class="prop-group" style="display: none;">
                         <div id="propWallGeomFields" class="prop-group">

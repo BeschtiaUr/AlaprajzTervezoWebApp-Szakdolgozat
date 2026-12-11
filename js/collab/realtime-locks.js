@@ -357,7 +357,7 @@ Object.assign(RealtimeManager, {
                     });
                 }
             });
-        } catch (e) { /* ignore */ }
+        } catch (e) {}
     },
 
     async releaseLockOnServer(floorIdx, lockKey = null) {
@@ -388,7 +388,7 @@ Object.assign(RealtimeManager, {
                     });
                 }
             });
-        } catch (e) { /* ignore */ }
+        } catch (e) {}
     },
 
     releaseMyLocks() {

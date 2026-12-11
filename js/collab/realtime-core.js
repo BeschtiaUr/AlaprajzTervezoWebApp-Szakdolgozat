@@ -194,7 +194,7 @@ const RealtimeManager = {
                     window.location.hash = targetHash;
                 }
             }
-        } catch (e) { /* ignore */ }
+        } catch (e) {}
     },
 
     checkUrlForLobbyInvite() {
@@ -203,7 +203,7 @@ const RealtimeManager = {
             const params = new URLSearchParams(window.location.search);
             const fromQuery = params.get('lobby');
             if (fromQuery) code = this.parseLobbyCode(fromQuery);
-        } catch (e) { /* ignore */ }
+        } catch (e) {}
 
         if (!code && window.location.hash) {
             code = this.parseLobbyCode(window.location.hash);

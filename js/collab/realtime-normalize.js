@@ -219,12 +219,14 @@ Object.assign(RealtimeManager, {
         this.ensureLiveFloorIds();
         const activeIdx = currentFloor || 0;
         const clonedFloors = JSON.parse(JSON.stringify(floorPlans || []));
+        const activePattern = (floorPlans[activeIdx] && floorPlans[activeIdx].floorPattern) || 'smooth';
         clonedFloors[activeIdx] = {
             nodes: JSON.parse(JSON.stringify(nodes || [])),
             walls: JSON.parse(JSON.stringify(walls || [])),
             windows: JSON.parse(JSON.stringify(windows || [])),
             doors: JSON.parse(JSON.stringify(doors || [])),
             furnitures: JSON.parse(JSON.stringify(furnitures || [])),
+            floorPattern: activePattern,
             historyStack: []
         };
 
@@ -248,29 +250,42 @@ Object.assign(RealtimeManager, {
     },
 
     applyLobbySnapshotToEditor(snapshot, planName, linkedPlanId = null, linkedPlanOwnerUid = null) {
-        AppStore.resetEditorSession();
-        currentPlanId = linkedPlanId || null;
-        currentPlanOwnerUid = linkedPlanOwnerUid || null;
-        currentPlanName = planName || 'Közös alaprajz';
+        AppStore._isLoadingPlan = true;
+        try {
+            AppStore.resetEditorSession();
+            currentPlanId = linkedPlanId || null;
+            currentPlanOwnerUid = linkedPlanOwnerUid || null;
+            currentPlanName = planName || 'Közös alaprajz';
 
-        const incomingFloors = (snapshot && Array.isArray(snapshot.floorPlans) && snapshot.floorPlans.length > 0)
-            ? snapshot.floorPlans.map(f => this.normalizeFloorData(f))
-            : [this.normalizeFloorData({})];
+            const incomingFloors = (snapshot && Array.isArray(snapshot.floorPlans) && snapshot.floorPlans.length > 0)
+                ? snapshot.floorPlans.map(f => this.normalizeFloorData(f))
+                : [this.normalizeFloorData({})];
 
-        floorPlans = incomingFloors;
-        currentFloor = Math.max(0, Math.min(incomingFloors.length - 1, snapshot && snapshot.currentFloor ? snapshot.currentFloor : 0));
-        wallHeight = (snapshot && snapshot.wallHeight) ? snapshot.wallHeight : 135;
+            floorPlans = incomingFloors;
+            currentFloor = Math.max(0, Math.min(incomingFloors.length - 1, snapshot && snapshot.currentFloor ? snapshot.currentFloor : 0));
+            wallHeight = (snapshot && snapshot.wallHeight) ? snapshot.wallHeight : 135;
 
-        const active = floorPlans[currentFloor];
-        nodes.push(...JSON.parse(JSON.stringify(active.nodes)));
-        walls.push(...JSON.parse(JSON.stringify(active.walls)));
-        windows.push(...JSON.parse(JSON.stringify(active.windows)));
-        doors.push(...JSON.parse(JSON.stringify(active.doors)));
-        furnitures.push(...JSON.parse(JSON.stringify(active.furnitures)));
+            const active = floorPlans[currentFloor];
+            nodes.push(...JSON.parse(JSON.stringify(active.nodes)));
+            walls.push(...JSON.parse(JSON.stringify(active.walls)));
+            windows.push(...JSON.parse(JSON.stringify(active.windows)));
+            doors.push(...JSON.parse(JSON.stringify(active.doors)));
+            furnitures.push(...JSON.parse(JSON.stringify(active.furnitures)));
 
+            const hasContent = incomingFloors.some(f => (f.walls && f.walls.length > 0) || (f.furnitures && f.furnitures.length > 0));
+            if (linkedPlanId && hasContent) {
+                AppStore._lastKnownNonEmptyPlanId = linkedPlanId;
+            }
+        } finally {
+            AppStore._isLoadingPlan = false;
+        }
+
+        AppStore.state.project.isCloudSynced = true;
         if (typeof syncWallHeightUI === 'function') syncWallHeightUI();
         if (typeof switchScreen === 'function') switchScreen('editor');
+        AppStore.updateCacheStatusUI('Közös lobbi betöltve', true);
         if (typeof updateFloorIndicator === 'function') updateFloorIndicator();
+        if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
         if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
         else if (typeof draw === 'function') draw();
         if (typeof updateDataBar === 'function') updateDataBar();

@@ -29,7 +29,7 @@ Object.assign(Viewer3D, {
                 for (let c = 0; c < numCushions; c++) {
                     const cx = -innerW / 2 + 1.2 + cushW / 2 + c * (cushW + 1.2);
                     this.addBoxBottom(group, cushW, seatH, d - backD - 2, M.sofaMain, cx, legH + baseH, backD / 2 + 0.5);
-                    this.addBoxBottom(group, cushW, 16, 5, M.sofaMain, cx, legH + baseH + seatH - 1, -hd + backD + 2.5);
+                    this.addBoxBottom(group, cushW, 15, 5, M.sofaMain, cx, legH + baseH + seatH + 0.05, -hd + backD + 2.5);
                 }
                 break;
             }
@@ -50,7 +50,7 @@ Object.assign(Viewer3D, {
                 this.addBoxBottom(group, armW, 16, d - backD, M.armchairTrim, -hw + armW / 2, legH + baseH, backD / 2);
                 this.addBoxBottom(group, armW, 16, d - backD, M.armchairTrim, hw - armW / 2, legH + baseH, backD / 2);
                 this.addBoxBottom(group, innerW - 1.5, 8, d - backD - 2, M.armchairMain, 0, legH + baseH, backD / 2 + 0.5);
-                this.addBoxBottom(group, innerW - 2, 16, 4.5, M.armchairMain, 0, legH + baseH + 7, -hd + backD + 2.4);
+                this.addBoxBottom(group, innerW - 2, 15, 4.5, M.armchairMain, 0, legH + baseH + 8.05, -hd + backD + 2.4);
                 break;
             }
 
@@ -105,12 +105,14 @@ Object.assign(Viewer3D, {
                 const sideT = 2.4;
                 const backT = 1.6;
                 const shelfCount = 5;
-                // Oldallapok, hátlap, felső és alsó lap
-                this.addBoxBottom(group, sideT, totalH, d, M.woodWalnut, -hw + sideT / 2, 0, 0);
-                this.addBoxBottom(group, sideT, totalH, d, M.woodWalnut, hw - sideT / 2, 0, 0);
-                this.addBoxBottom(group, w - sideT * 2, totalH, backT, M.woodDark, 0, 0, -hd + backT / 2);
-                this.addBoxBottom(group, w, 2.5, d, M.woodWalnut, 0, 0, 0);
-                this.addBoxBottom(group, w, 2.5, d, M.woodWalnut, 0, totalH - 2.5, 0);
+                // Alsó és felső lap, közéjük illesztett oldallapok és hátlap (átfedés nélkül)
+                const boardH = 2.5;
+                const midH = Math.max(4, totalH - boardH * 2);
+                this.addBoxBottom(group, w, boardH, d, M.woodWalnut, 0, 0, 0);
+                this.addBoxBottom(group, w, boardH, d, M.woodWalnut, 0, totalH - boardH, 0);
+                this.addBoxBottom(group, sideT, midH, d, M.woodWalnut, -hw + sideT / 2, boardH, 0);
+                this.addBoxBottom(group, sideT, midH, d, M.woodWalnut, hw - sideT / 2, boardH, 0);
+                this.addBoxBottom(group, Math.max(2, w - sideT * 2 - 0.1), midH, backT, M.woodDark, 0, boardH, -hd + backT / 2);
 
                 const innerW = Math.max(6, w - sideT * 2 - 1);
                 const bookMats = [M.bookRed, M.bookBlue, M.bookGreen, M.bookGold, M.bookPurple, M.woodOak];
@@ -119,7 +121,7 @@ Object.assign(Viewer3D, {
                 for (let s = 0; s < shelfCount; s++) {
                     const shelfY = 2.5 + s * shelfSpan;
                     if (s > 0) {
-                        this.addBoxBottom(group, innerW + 1, 2, d - backT, M.woodWalnut, 0, shelfY, backT / 2);
+                        this.addBoxBottom(group, Math.max(2, w - sideT * 2 - 0.2), 2, Math.max(2, d - backT - 0.1), M.woodWalnut, 0, shelfY, backT / 2 + 0.05);
                     }
                     // Színes 3D könyvsor minden polcra
                     const bookBaseY = shelfY + (s > 0 ? 2 : 0);
@@ -158,8 +160,8 @@ Object.assign(Viewer3D, {
                 this.addBoxBottom(group, innerW, bodyH - fireOpenH, d - backT, M.fireplaceStone, 0, hearthH + fireOpenH, backT / 2);
 
                 // Sötét belső tűztér-burkolat
-                this.addBoxBottom(group, innerW - 1, fireOpenH - 0.5, 1.2, M.darkMetal, 0, hearthH + 0.5, -hd + backT + 0.6, false, true);
-                this.addBoxBottom(group, innerW - 1, 1.2, d - backT - 2, M.darkMetal, 0, hearthH + 0.2, backT / 2, false, true);
+                this.addBoxBottom(group, innerW - 1, Math.max(4, fireOpenH - 1.6), 1.2, M.darkMetal, 0, hearthH + 1.4, -hd + backT + 0.65, false, true);
+                this.addBoxBottom(group, innerW - 1, 1.2, Math.max(2, d - backT - 2.4), M.darkMetal, 0, hearthH + 0.1, backT / 2 + 0.6, false, true);
 
                 // Kandallópárkány és felfelé futó kéménykürtő
                 const mantelY = hearthH + bodyH;
@@ -187,14 +189,14 @@ Object.assign(Viewer3D, {
             }
 
             case 'rug': {
-                approxHeight = 2.4;
+                approxHeight = 2.6;
                 // Padló- és talajzónák fölött biztonságos távolságban, hogy ne Z-fightoljon
-                this.addBoxBottom(group, w, 0.9, d, M.rugBase, 0, 1.05, 0, false, true);
+                this.addBoxBottom(group, w, 0.9, d, M.rugBase, 0, 1.45, 0, false, true);
                 const borderT = Math.min(5, w * 0.06, d * 0.08);
-                this.addBoxBottom(group, w - borderT * 2, 0.25, borderT, M.rugBorder, 0, 1.96, -hd + borderT * 1.5, false, true);
-                this.addBoxBottom(group, w - borderT * 2, 0.25, borderT, M.rugBorder, 0, 1.96, hd - borderT * 1.5, false, true);
-                this.addBoxBottom(group, borderT, 0.25, d - borderT * 2, M.rugBorder, -hw + borderT * 1.5, 1.96, 0, false, true);
-                this.addBoxBottom(group, borderT, 0.25, d - borderT * 2, M.rugBorder, hw - borderT * 1.5, 1.96, 0, false, true);
+                this.addBoxBottom(group, w - borderT * 2, 0.25, borderT, M.rugBorder, 0, 2.36, -hd + borderT * 1.5, false, true);
+                this.addBoxBottom(group, w - borderT * 2, 0.25, borderT, M.rugBorder, 0, 2.36, hd - borderT * 1.5, false, true);
+                this.addBoxBottom(group, borderT, 0.25, d - borderT * 2, M.rugBorder, -hw + borderT * 1.5, 2.36, 0, false, true);
+                this.addBoxBottom(group, borderT, 0.25, d - borderT * 2, M.rugBorder, hw - borderT * 1.5, 2.36, 0, false, true);
                 break;
             }
 
@@ -271,8 +273,8 @@ Object.assign(Viewer3D, {
                     this.addBoxBottom(group, w + 2, 3, d + 1, M.counterTop, 0, 42, 0);
                 }
                 // Üvegkerámia lap + acél keret
-                this.addBoxBottom(group, w, 1.1, d, M.steel, 0, mountY, 0, false, true);
-                this.addBoxBottom(group, w - 1.4, 1.2, d - 1.4, M.cooktopGlass, 0, mountY + 0.3, 0, false, true);
+                this.addBoxBottom(group, w, 1.1, d, M.steel, 0, mountY + 0.05, 0, false, true);
+                this.addBoxBottom(group, w - 1.4, 1.1, d - 1.4, M.cooktopGlass, 0, mountY + 0.45, 0, false, true);
                 // 4 főzőzóna
                 const r1 = Math.min(w, d) * 0.16;
                 const r2 = Math.min(w, d) * 0.125;
@@ -282,7 +284,7 @@ Object.assign(Viewer3D, {
                     [-0.46,  0.34, r2],
                     [ 0.46,  0.34, r1]
                 ].forEach(([ox, oz, br]) => {
-                    this.addCylBottom(group, br, br, 0.4, 16, M.cooktopRing, ox * hw, mountY + 1.4, oz * hd, false, false);
+                    this.addCylBottom(group, br, br, 0.35, 16, M.cooktopRing, ox * hw, mountY + 1.56, oz * hd, false, false);
                 });
                 approxHeight = mountY + 3;
                 break;
@@ -317,8 +319,8 @@ Object.assign(Viewer3D, {
                 const doorZ = hd - doorD / 2;
                 this.addBoxBottom(group, w - 0.8, totalH * 0.34, doorD, M.fridgeBody, 0, 1, doorZ);
                 this.addBoxBottom(group, w - 0.8, totalH * 0.63, doorD, M.fridgeBody, 0, totalH * 0.36, doorZ);
-                // Ajtórés vonal
-                this.addBoxBottom(group, w - 1, 1.2, doorD * 0.8, M.steel, 0, totalH * 0.348, doorZ, false, false);
+                // Ajtórés vonal (szigorúan a két ajtó közötti résben)
+                this.addBoxBottom(group, w - 1, 0.8, doorD * 0.8, M.steel, 0, totalH * 0.351, doorZ, false, false);
                 // Függőleges acél fogantyúk
                 const handleX = -hw + 4.5;
                 this.addBoxBottom(group, 1.6, 16, 2.4, M.chrome, handleX, totalH * 0.44, hd + 1.1);

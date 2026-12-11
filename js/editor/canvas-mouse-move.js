@@ -19,10 +19,66 @@ canvas.addEventListener('mousemove', (e) => {
         RealtimeManager.broadcastCursor(mousePosition.x, mousePosition.y);
     }
 
-    // Több fal keretes kijelölése folyamatban
+    // Több elem keretes kijelölése folyamatban
     if (boxSelectStart) {
         boxSelectCurrent = { x: mousePosition.x, y: mousePosition.y };
         draw();
+        return;
+    }
+
+    // Csoportosan kijelölt elemek együttes mozgatása
+    if (groupDragState) {
+        let dx = mousePosition.x - groupDragState.startMouseX;
+        let dy = mousePosition.y - groupDragState.startMouseY;
+        if (!groupDragState.didMove && Math.hypot(dx, dy) > 1) {
+            saveStateToHistory();
+            groupDragState.didMove = true;
+        }
+        if (!groupDragState.didMove) return;
+
+        // Ha falak is vannak a csoportban, finom sarok-tapadás a nem mozgó csomópontokhoz
+        if (groupDragState.nodeOrigins.length > 0 && groupDragState.movingNodeSet) {
+            let bestDist = 8;
+            let snapDx = null, snapDy = null;
+            for (let i = 0; i < groupDragState.nodeOrigins.length; i++) {
+                const o = groupDragState.nodeOrigins[i];
+                const tx = o.x + dx;
+                const ty = o.y + dy;
+                for (let j = 0; j < nodes.length; j++) {
+                    if (groupDragState.movingNodeSet.has(j)) continue;
+                    const ref = nodes[j];
+                    if (!ref) continue;
+                    const d = Math.hypot(ref.x - tx, ref.y - ty);
+                    if (d <= bestDist) {
+                        bestDist = d;
+                        snapDx = ref.x - tx;
+                        snapDy = ref.y - ty;
+                    }
+                }
+            }
+            if (snapDx !== null) {
+                dx += snapDx;
+                dy += snapDy;
+            }
+        }
+
+        groupDragState.nodeOrigins.forEach(o => {
+            if (nodes[o.idx]) {
+                nodes[o.idx].x = o.x + dx;
+                nodes[o.idx].y = o.y + dy;
+            }
+        });
+        groupDragState.furnOrigins.forEach(o => {
+            if (furnitures[o.idx]) {
+                furnitures[o.idx].x = o.x + dx;
+                furnitures[o.idx].y = o.y + dy;
+            }
+        });
+
+        lastMousePos = { x: mousePosition.x, y: mousePosition.y };
+        draw();
+        notify3DSceneChanged();
+        updateDataBar();
         return;
     }
 
@@ -159,15 +215,15 @@ canvas.addEventListener('mousemove', (e) => {
         }
     }
 
-    // Rétegprioritásos OBB (forgatott téglalap) találatvizsgálat:
-    // Padló nézetben csak a födém-módosítók választhatók; normál nézetben rejtve vannak
+    // OBB találatvizsgálat: Padló nézetben a padlóelemek választhatók, normál 2D-ben a (+)/(-) rejtve van
     let foundFurnitureHover = null;
     let foundFurnPriority = -2;
     for (let i = furnitures.length - 1; i >= 0; i--) {
         const f = furnitures[i];
         const meta = FURNITURE_CATALOG[f.type] || {};
         const isFloorMod = !!(meta.isFloorSlab || meta.isFloorCutout);
-        if (inFloorView && !isFloorMod) continue;
+        const isFloorEditable = isFloorMod || f.type === 'floor_zone';
+        if (inFloorView && !isFloorEditable) continue;
         if (!inFloorView && isFloorMod) continue;
         const priority = meta.countertopMount ? 3 : (meta.isFloorSlab ? -1 : (meta.isFloorCutout ? 0.5 : (meta.isGroundZone ? 0 : (meta.isFloorItem ? 1 : 2))));
         if (priority <= foundFurnPriority) continue;

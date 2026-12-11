@@ -16,18 +16,82 @@ window.addEventListener('mouseup', (e) => {
         boxSelectCurrent = null;
 
         if ((x1 - x0) > 6 || (y1 - y0) > 6) {
-            const matched = [];
-            walls.forEach((w, idx) => {
-                const n1 = nodes[w.startNode];
-                const n2 = nodes[w.endNode];
-                if (n1 && n2 && segmentIntersectsRect(n1.x, n1.y, n2.x, n2.y, x0, y0, x1, y1)) {
-                    matched.push(idx);
+            const inFloorView = !!(typeof isFloorEditMode !== 'undefined' && isFloorEditMode);
+            const matchedWalls = [];
+            if (!inFloorView) {
+                walls.forEach((w, idx) => {
+                    const n1 = nodes[w.startNode];
+                    const n2 = nodes[w.endNode];
+                    if (n1 && n2 && segmentIntersectsRect(n1.x, n1.y, n2.x, n2.y, x0, y0, x1, y1)) {
+                        matchedWalls.push(idx);
+                    }
+                });
+            }
+
+            const matchedFurns = [];
+            furnitures.forEach((f, idx) => {
+                if (!f) return;
+                const meta = (typeof FURNITURE_CATALOG !== 'undefined' && FURNITURE_CATALOG[f.type]) || {};
+                const isFloorMod = !!(meta.isFloorSlab || meta.isFloorCutout);
+                const isFloorEditable = isFloorMod || f.type === 'floor_zone';
+                if (inFloorView && !isFloorEditable) return;
+                const requireFull = !inFloorView && !!meta.isGroundZone;
+                if (typeof furnitureIntersectsRect === 'function' && furnitureIntersectsRect(f, x0, y0, x1, y1, requireFull)) {
+                    matchedFurns.push(idx);
                 }
             });
-            selectMultipleWalls(matched, !!(e && (e.shiftKey || e.ctrlKey || e.metaKey)));
+
+            const append = !!(e && (e.shiftKey || e.ctrlKey || e.metaKey));
+            if (typeof selectGroupElements === 'function') {
+                selectGroupElements(matchedWalls, matchedFurns, append);
+            } else {
+                selectMultipleWalls(matchedWalls, append);
+            }
         } else {
             draw();
         }
+        return;
+    }
+
+    // Csoportos mozgatás lezárása
+    if (groupDragState) {
+        const finishedGroup = groupDragState;
+        groupDragState = null;
+        canvas.style.cursor = '';
+
+        if (!finishedGroup.didMove) {
+            draw();
+            return;
+        }
+
+        // Áthelyezett padló-/talajzónák fal-ellenőrzése a már elmozdított falakhoz képest
+        if (typeof validateGroundZonePlacement === 'function' && typeof isGroundZoneType === 'function') {
+            let revertedCount = 0;
+            finishedGroup.furnOrigins.forEach(o => {
+                const f = furnitures[o.idx];
+                if (!f || !isGroundZoneType(f.type)) return;
+                const dims = getFurnitureDimensions(f);
+                const scope = getGroundZoneScope(f);
+                const res = validateGroundZonePlacement({ x: f.x, y: f.y, w: dims.w, h: dims.h, angle: f.angle || 0 }, scope, nodes, walls);
+                if (!res.valid) {
+                    f.x = o.x;
+                    f.y = o.y;
+                    revertedCount++;
+                }
+            });
+            if (revertedCount > 0) {
+                showEditorToast('A padló- vagy talajzóna csak érvényes területre mozgatható.');
+            }
+        }
+
+        if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+            RealtimeManager.syncReplaceCurrentFloor();
+        }
+        if (window.AppStore) AppStore.saveToLocalCache();
+        notify3DSceneChanged(true);
+        updatePropertyPanelUI();
+        if (typeof updateDataBar === 'function') updateDataBar();
+        draw();
         return;
     }
 
@@ -87,7 +151,19 @@ window.addEventListener('mouseup', (e) => {
 
     if (maybeDraggingWallIndex !== null) {
         const clickedWallIdx = maybeDraggingWallIndex;
-        maybeDraggingWallIndex = null;
+        if (groupDragState) {
+        groupDragState.nodeOrigins.forEach(o => {
+            if (nodes[o.idx]) { nodes[o.idx].x = o.x; nodes[o.idx].y = o.y; }
+        });
+        groupDragState.furnOrigins.forEach(o => {
+            if (furnitures[o.idx]) { furnitures[o.idx].x = o.x; furnitures[o.idx].y = o.y; }
+        });
+        if (groupDragState.didMove && Array.isArray(historyStack) && historyStack.length > 0) {
+            historyStack.pop();
+        }
+        groupDragState = null;
+    }
+    maybeDraggingWallIndex = null;
 
         // Ha Fal rajzolása eszközben csak rákattintottunk (nem húztuk el) egy meglévő falra,
         // akkor pontosan a fal tengelyvonaláról indítunk új elágazó falat
@@ -197,6 +273,18 @@ canvas.addEventListener('contextmenu', (e) => {
     isDrawing = false;
     currentStartNode = null;
     fenceDrawStart = null;
+    if (groupDragState) {
+        groupDragState.nodeOrigins.forEach(o => {
+            if (nodes[o.idx]) { nodes[o.idx].x = o.x; nodes[o.idx].y = o.y; }
+        });
+        groupDragState.furnOrigins.forEach(o => {
+            if (furnitures[o.idx]) { furnitures[o.idx].x = o.x; furnitures[o.idx].y = o.y; }
+        });
+        if (groupDragState.didMove && Array.isArray(historyStack) && historyStack.length > 0) {
+            historyStack.pop();
+        }
+        groupDragState = null;
+    }
     maybeDraggingWallIndex = null;
     draggedWallEndpoint = null;
     window._wallDragOrigin = null;

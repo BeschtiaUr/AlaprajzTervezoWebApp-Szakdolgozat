@@ -296,13 +296,8 @@ if (resetFurnAppearanceBtn) {
     });
 }
 
-// Aktuális szint alap padlómintájának beállítása (bal oldali Szintek panel)
+// Szintváltáskor frissítendő alsó-szint UI állapot
 function updateFloorPatternUI() {
-    const sel = document.getElementById('floorPatternSelect');
-    if (sel) {
-        const pat = (floorPlans[currentFloor] && floorPlans[currentFloor].floorPattern) || 'smooth';
-        sel.value = pat;
-    }
     updateLowerFloorGhostUI();
 }
 
@@ -328,26 +323,6 @@ if (toggleLowerFloorGhostBtn) {
     });
 }
 
-const floorPatternSelect = document.getElementById('floorPatternSelect');
-if (floorPatternSelect) {
-    floorPatternSelect.addEventListener('change', (e) => {
-        if (window.RealtimeManager && RealtimeManager.isInLobby() && !RealtimeManager.guardCollabEdit()) {
-            updateFloorPatternUI();
-            return;
-        }
-        if (!floorPlans[currentFloor]) {
-            floorPlans[currentFloor] = { nodes: [], walls: [], windows: [], doors: [], furnitures: [], floorPattern: 'smooth', historyStack: [] };
-        }
-        floorPlans[currentFloor].floorPattern = e.target.value || 'smooth';
-        draw();
-        if (window.AppStore) AppStore.saveToLocalCache();
-        if (window.RealtimeManager && RealtimeManager.isInLobby()) {
-            RealtimeManager.syncReplaceCurrentFloor();
-        }
-        notify3DSceneChanged(true);
-    });
-}
-
 const deleteSelectedElementBtn = document.getElementById('deleteSelectedElementBtn');
 if (deleteSelectedElementBtn) {
     deleteSelectedElementBtn.addEventListener('click', () => {
@@ -357,6 +332,43 @@ if (deleteSelectedElementBtn) {
             isDrawing = false;
             currentStartNode = null;
             cleanUpNodes();
+        }
+
+        const groupWalls = (typeof getSelectedWallTargets === 'function') ? getSelectedWallTargets() : [];
+        const groupFurns = (typeof getSelectedFurnitureTargets === 'function') ? getSelectedFurnitureTargets() : [];
+        if (type === 'group' || (type === 'furniture' && groupFurns.length > 1) || (groupWalls.length > 0 && groupFurns.length > 0)) {
+            if (window.RealtimeManager) {
+                for (let i = 0; i < groupWalls.length; i++) {
+                    if (!RealtimeManager.canMutateElement('wall', groupWalls[i])) return;
+                }
+                for (let i = 0; i < groupFurns.length; i++) {
+                    if (!RealtimeManager.canMutateElement('furniture', groupFurns[i])) return;
+                }
+            }
+            saveStateToHistory();
+            groupWalls.sort((a, b) => b - a).forEach(wIdx => {
+                walls.splice(wIdx, 1);
+                windows = windows.filter(w => w.wallIndex !== wIdx);
+                doors = doors.filter(d => d.wallIndex !== wIdx);
+                windows.forEach(w => { if (w.wallIndex > wIdx) w.wallIndex--; });
+                doors.forEach(d => { if (d.wallIndex > wIdx) d.wallIndex--; });
+            });
+            groupFurns.sort((a, b) => b - a).forEach(fIdx => {
+                furnitures.splice(fIdx, 1);
+            });
+            if (groupWalls.length > 0) cleanUpNodes();
+            hoveredWallIndex = null;
+            hoveredFurnitureIndex = null;
+            hoveredWindowIndex = null;
+            hoveredDoorIndex = null;
+            clearElementSelection();
+            if (window.RealtimeManager && RealtimeManager.isInLobby()) {
+                RealtimeManager.syncReplaceCurrentFloor();
+            }
+            if (window.AppStore) AppStore.saveToLocalCache();
+            notify3DSceneChanged(true);
+            updateDataBar();
+            return;
         }
 
         if (type === 'wall') {
@@ -376,10 +388,15 @@ if (deleteSelectedElementBtn) {
                 doors.forEach(d => { if (d.wallIndex > wIdx) d.wallIndex--; });
             });
             cleanUpNodes();
+            hoveredWallIndex = null;
+            hoveredFurnitureIndex = null;
+            hoveredWindowIndex = null;
+            hoveredDoorIndex = null;
             clearElementSelection();
             if (window.RealtimeManager) {
                 delMetas.forEach(m => { if (m) RealtimeManager.syncDeleteElement('wall', m); });
             }
+            if (window.AppStore) AppStore.saveToLocalCache();
             notify3DSceneChanged(true);
             updateDataBar();
             return;
@@ -398,8 +415,13 @@ if (deleteSelectedElementBtn) {
             furnitures.splice(index, 1);
         }
 
+        hoveredWallIndex = null;
+        hoveredFurnitureIndex = null;
+        hoveredWindowIndex = null;
+        hoveredDoorIndex = null;
         clearElementSelection();
         if (window.RealtimeManager && delMeta) RealtimeManager.syncDeleteElement(type, delMeta);
+        if (window.AppStore) AppStore.saveToLocalCache();
         notify3DSceneChanged(true);
         updateDataBar();
     });

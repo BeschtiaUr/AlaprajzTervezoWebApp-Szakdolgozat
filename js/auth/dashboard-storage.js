@@ -98,7 +98,7 @@ if (saveEditorSettingsBtn) {
     });
 }
 
-// Háttérkép tömörítése, hogy biztosan beleférjen a Firestore dokumentum-méretkorlátba (<= 950 KB)
+// Háttérkép tömörítése a Firestore 950 KB-os méretkorlátjához
 function getCompressedBgImageForCloud(imgObj, maxChars = 750000) {
     if (!imgObj || !imgObj.src) return null;
     if (imgObj.src.length <= maxChars) return imgObj.src;
@@ -160,9 +160,10 @@ function buildCleanFloorPlansForCloud() {
     return cleanList;
 }
 
-// Felhő mentés és betöltés (Firestore + wallHeight + cache szinkron)
+// Felhő mentés és betöltés
 function loadSpecificPlan(planID, planData) {
     AppStore._isLoadingPlan = true;
+    AppStore.resetEditorSession();
     currentPlanId = planID;
     currentPlanOwnerUid = (planData && planData.userId) || (auth.currentUser ? auth.currentUser.uid : null);
     currentPlanName = (planData && planData.planName) || currentPlanName || "Mentett terv";
@@ -216,6 +217,9 @@ function saveFloorplan(options = {}) {
         currentPlanName = planName;
         currentPlanOwnerUid = user.uid;
 
+        const collabState = (window.RealtimeManager && RealtimeManager.isInLobby()) ? RealtimeManager.getState() : null;
+        const newActiveLobbyId = (collabState && collabState.isHost && !collabState.linkedPlanId) ? collabState.lobbyId : null;
+
         const dataToSave = {
             userId: user.uid,
             ownerName: (AppStore.state.auth.userName || user.displayName || "Felhasználó").slice(0, 80),
@@ -228,7 +232,7 @@ function saveFloorplan(options = {}) {
             isDeleted: false,
             sharedWith: [],
             sharedWithInfo: {},
-            activeLobbyId: (window.RealtimeManager && RealtimeManager.isInLobby()) ? RealtimeManager.getState().lobbyId : null,
+            activeLobbyId: newActiveLobbyId,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
 
@@ -237,6 +241,13 @@ function saveFloorplan(options = {}) {
             .then((docRef) => {
                 currentPlanId = docRef.id;
                 if (hasAnyContent) AppStore._lastKnownNonEmptyPlanId = docRef.id;
+                if (newActiveLobbyId && window.RealtimeManager && RealtimeManager.getState().lobbyId === newActiveLobbyId) {
+                    RealtimeManager.setCollabState({ linkedPlanId: docRef.id });
+                    db.collection('lobbies').doc(newActiveLobbyId).update({
+                        planId: docRef.id,
+                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                    }).catch(() => {});
+                }
                 const stillCurrent = AppStore.markCloudSynced(saveVersion);
                 AppStore.updateCacheStatusUI(stillCurrent ? `Felhőbe mentve (${nowTime})` : `Helyi mentés (${nowTime})`, stillCurrent);
                 alert("Az új terv sikeresen elmentve a felhőbe!");
@@ -252,12 +263,19 @@ function saveFloorplan(options = {}) {
                 AppStore._cloudSaveInFlight = false;
             });
     } else if (isSharedEditor) {
+        const linkedLobbyId = (
+            window.RealtimeManager &&
+            RealtimeManager.isInLobby() &&
+            RealtimeManager.getState().linkedPlanId === currentPlanId
+        ) ? RealtimeManager.getState().lobbyId : null;
+
         const collabPayload = {
             floorPlans: cleanFloors,
             currentFloor: currentFloor,
             wallHeight: wallHeight || 135,
             bgImageData: compressedBg,
             bgOpacity: bgOpacity,
+            activeLobbyId: linkedLobbyId,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
         AppStore._cloudSaveInFlight = true;
@@ -283,6 +301,12 @@ function saveFloorplan(options = {}) {
                 AppStore._cloudSaveInFlight = false;
             });
     } else {
+        const linkedLobbyId = (
+            window.RealtimeManager &&
+            RealtimeManager.isInLobby() &&
+            RealtimeManager.getState().linkedPlanId === currentPlanId
+        ) ? RealtimeManager.getState().lobbyId : null;
+
         const dataToSave = {
             userId: user.uid,
             ownerName: (AppStore.state.auth.userName || user.displayName || "Felhasználó").slice(0, 80),
@@ -292,6 +316,7 @@ function saveFloorplan(options = {}) {
             bgImageData: compressedBg,
             bgOpacity: bgOpacity,
             isDeleted: false,
+            activeLobbyId: linkedLobbyId,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
         AppStore._cloudSaveInFlight = true;
@@ -321,8 +346,10 @@ function saveFloorplan(options = {}) {
 
 function loadFloorplan(planID) {
     AppStore._isLoadingPlan = true;
+    const loadToken = ++AppStore._loadSeq;
     db.collection("floorplans").doc(planID).get()
         .then((doc) => {
+            if (loadToken !== AppStore._loadSeq) return;
             if (doc.exists) {
                 const data = doc.data();
                 currentPlanId = planID;
@@ -331,7 +358,6 @@ function loadFloorplan(planID) {
                 wallHeight = data.wallHeight || 135;
                 syncWallHeightUI();
 
-                // Ellenőrizzük, van-e frissebb, még felhőbe nem mentett helyi verzió pontosan ehhez a tervhez
                 const cached = AppStore.getLocalCache();
                 const cloudMs = (data.updatedAt && typeof data.updatedAt.toMillis === 'function') ? data.updatedAt.toMillis() : 0;
                 const uid = auth.currentUser ? auth.currentUser.uid : null;
@@ -381,9 +407,10 @@ function loadFloorplan(planID) {
                 doors.length = 0; if (activeFloor && activeFloor.doors) doors.push(...JSON.parse(JSON.stringify(activeFloor.doors)));
                 furnitures.length = 0; if (activeFloor && activeFloor.furnitures) furnitures.push(...JSON.parse(JSON.stringify(activeFloor.furnitures)));
                 historyStack.length = 0;
+                if (typeof redoStack !== 'undefined' && Array.isArray(redoStack)) redoStack.length = 0;
 
                 const hasContent = floorPlans.some(f => (f && f.walls && f.walls.length > 0) || (f && f.furnitures && f.furnitures.length > 0));
-                if (hasContent) AppStore._lastKnownNonEmptyPlanId = planID;
+                AppStore._lastKnownNonEmptyPlanId = hasContent ? planID : null;
 
                 bgImage = null;
                 bgOpacity = data.bgOpacity !== undefined ? data.bgOpacity : 1.0;
@@ -396,6 +423,7 @@ function loadFloorplan(planID) {
                 if (data.bgImageData) {
                     const img = new Image();
                     img.onload = () => {
+                        if (loadToken !== AppStore._loadSeq) return;
                         bgImage = img;
                         if (typeof draw === "function") draw();
                     };
@@ -413,7 +441,9 @@ function loadFloorplan(planID) {
                 if (window.Viewer3D) Viewer3D.needsInitialFocus = true;
 
                 setTimeout(() => {
+                    if (loadToken !== AppStore._loadSeq) return;
                     if (typeof updateFloorIndicator === "function") updateFloorIndicator();
+                    if (typeof updateFloorPatternUI === "function") updateFloorPatternUI();
                     if (typeof center2DViewOnPlan === "function") center2DViewOnPlan();
                     else if (typeof draw === "function") draw();
                     if (typeof notify3DSceneChanged === "function") notify3DSceneChanged(true);
@@ -424,7 +454,7 @@ function loadFloorplan(planID) {
             }
         })
         .catch((error) => {
-            AppStore._isLoadingPlan = false;
+            if (loadToken === AppStore._loadSeq) AppStore._isLoadingPlan = false;
             console.error("Hiba a betöltés során:", error);
         });
 }

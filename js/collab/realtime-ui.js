@@ -135,7 +135,7 @@ Object.assign(RealtimeManager, {
             try {
                 await navigator.clipboard.writeText(url);
                 copied = true;
-            } catch (e) { /* fallback */ }
+            } catch (e) {}
         }
         if (!copied) {
             const input = document.getElementById('lobbyInviteUrlInput');
@@ -144,7 +144,7 @@ Object.assign(RealtimeManager, {
                 input.setSelectionRange(0, url.length);
                 try {
                     copied = document.execCommand('copy');
-                } catch (e) { /* ignore */ }
+                } catch (e) {}
             }
         }
 

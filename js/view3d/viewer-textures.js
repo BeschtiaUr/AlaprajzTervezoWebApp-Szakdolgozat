@@ -425,6 +425,20 @@ Object.assign(Viewer3D, {
         });
         mat.userData.shared = true;
         mat.userData.disposeMap = false;
+
+        // Régi, ritkán használt ismétlési variánsok felszabadítása a GPU memória védelméhez
+        const cacheKeys = Object.keys(this._floorMaterialCache);
+        if (cacheKeys.length >= 120) {
+            const oldestKey = cacheKeys[0];
+            const oldMat = this._floorMaterialCache[oldestKey];
+            delete this._floorMaterialCache[oldestKey];
+            if (oldMat) {
+                if (oldMat.map && oldMat.map !== this._floorTextureCache[oldestKey.split('|')[0]] && typeof oldMat.map.dispose === 'function') {
+                    oldMat.map.dispose();
+                }
+                if (typeof oldMat.dispose === 'function') oldMat.dispose();
+            }
+        }
         this._floorMaterialCache[cacheKey] = mat;
         return mat;
     },

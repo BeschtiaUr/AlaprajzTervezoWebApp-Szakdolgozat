@@ -202,16 +202,41 @@ Object.assign(SocialManager, {
 
         try {
             const ownerName = this.getMyDisplayName();
-            await db.collection('floorplans').doc(planId).update({
+            const updatePayload = {
                 ownerName,
                 sharedWith: nextShared,
-                sharedWithInfo: nextInfo,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-            });
+                sharedWithInfo: nextInfo
+            };
+
+            let staleLobbyId = null;
+            let staleLobbyHostUid = null;
+            const planSnap = await db.collection('floorplans').doc(planId).get().catch(() => null);
+            const currentActiveLobbyId = (planSnap && planSnap.exists)
+                ? planSnap.data().activeLobbyId
+                : plan.activeLobbyId;
+
+            if (currentActiveLobbyId && window.RealtimeManager && typeof RealtimeManager.checkLobbyJoinableForPlan === 'function') {
+                const check = await RealtimeManager.checkLobbyJoinableForPlan(currentActiveLobbyId, { id: planId });
+                if (!check.joinable) {
+                    updatePayload.activeLobbyId = null;
+                    staleLobbyId = currentActiveLobbyId;
+                    staleLobbyHostUid = (check.lobbyData && check.lobbyData.status === 'active') ? check.lobbyData.hostUid : null;
+                }
+            }
+
+            await db.collection('floorplans').doc(planId).update(updatePayload);
 
             plan.ownerName = ownerName;
             plan.sharedWith = nextShared;
             plan.sharedWithInfo = nextInfo;
+            if ('activeLobbyId' in updatePayload) plan.activeLobbyId = null;
+
+            if (staleLobbyId && staleLobbyHostUid === this.getMyUid()) {
+                db.collection('lobbies').doc(staleLobbyId).update({
+                    status: 'closed',
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }).catch(() => {});
+            }
 
             if (typeof renderPlanLists === 'function') renderPlanLists();
             this.renderShareModalContent();
@@ -239,8 +264,7 @@ Object.assign(SocialManager, {
         try {
             await db.collection('floorplans').doc(planId).update({
                 sharedWith: nextShared,
-                sharedWithInfo: nextInfo,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                sharedWithInfo: nextInfo
             });
 
             plan.sharedWith = nextShared;
@@ -282,57 +306,76 @@ Object.assign(SocialManager, {
     },
 
     // Közös / megosztott terv megnyitása és automatikus élő lobbi csatlakozás
-    applyPlanDocumentToEditor(planId, data) {
-        AppStore.resetEditorSession();
-        currentPlanId = planId;
-        currentPlanOwnerUid = data.userId || null;
-        currentPlanName = data.planName || 'Közös terv';
-        wallHeight = data.wallHeight || 135;
+    applyPlanDocumentToEditor(planId, data, options = {}) {
+        AppStore._isLoadingPlan = true;
+        let loadToken = 0;
+        try {
+            AppStore.resetEditorSession();
+            loadToken = AppStore._loadSeq;
+            currentPlanId = planId;
+            currentPlanOwnerUid = data.userId || null;
+            currentPlanName = data.planName || 'Közös terv';
+            wallHeight = data.wallHeight || 135;
 
-        if (typeof syncWallHeightUI === 'function') syncWallHeightUI();
+            if (typeof syncWallHeightUI === 'function') syncWallHeightUI();
 
-        if (data.floorPlans && Array.isArray(data.floorPlans) && data.floorPlans.length > 0) {
-            floorPlans = JSON.parse(JSON.stringify(data.floorPlans));
-            currentFloor = Math.max(0, Math.min(floorPlans.length - 1, data.currentFloor || 0));
-        } else {
-            floorPlans = [{
-                nodes: data.nodes || [],
-                walls: data.walls || [],
-                windows: data.windows || [],
-                doors: data.doors || [],
-                furnitures: data.furnitures || [],
-                historyStack: []
-            }];
-            currentFloor = 0;
-        }
+            if (data.floorPlans && Array.isArray(data.floorPlans) && data.floorPlans.length > 0) {
+                floorPlans = JSON.parse(JSON.stringify(data.floorPlans));
+                currentFloor = Math.max(0, Math.min(floorPlans.length - 1, data.currentFloor || 0));
+            } else {
+                floorPlans = [{
+                    nodes: data.nodes || [],
+                    walls: data.walls || [],
+                    windows: data.windows || [],
+                    doors: data.doors || [],
+                    furnitures: data.furnitures || [],
+                    floorPattern: 'smooth',
+                    historyStack: []
+                }];
+                currentFloor = 0;
+            }
 
-        const active = floorPlans[currentFloor] || floorPlans[0];
-        if (active.nodes) nodes.push(...JSON.parse(JSON.stringify(active.nodes)));
-        if (active.walls) walls.push(...JSON.parse(JSON.stringify(active.walls)));
-        if (active.windows) windows.push(...JSON.parse(JSON.stringify(active.windows)));
-        if (active.doors) doors.push(...JSON.parse(JSON.stringify(active.doors)));
-        if (active.furnitures) furnitures.push(...JSON.parse(JSON.stringify(active.furnitures)));
+            const active = floorPlans[currentFloor] || floorPlans[0];
+            if (active.nodes) nodes.push(...JSON.parse(JSON.stringify(active.nodes)));
+            if (active.walls) walls.push(...JSON.parse(JSON.stringify(active.walls)));
+            if (active.windows) windows.push(...JSON.parse(JSON.stringify(active.windows)));
+            if (active.doors) doors.push(...JSON.parse(JSON.stringify(active.doors)));
+            if (active.furnitures) furnitures.push(...JSON.parse(JSON.stringify(active.furnitures)));
 
-        bgImage = null;
-        bgOpacity = data.bgOpacity !== undefined ? data.bgOpacity : 1.0;
-        const opacitySlider = document.getElementById('opacitySlider');
-        const opacityDisplay = document.getElementById('opacityDisplay');
-        if (opacitySlider) opacitySlider.value = bgOpacity;
-        if (opacityDisplay) opacityDisplay.innerText = bgOpacity.toFixed(2);
+            const hasContent = floorPlans.some(f => (f && f.walls && f.walls.length > 0) || (f && f.furnitures && f.furnitures.length > 0));
+            AppStore._lastKnownNonEmptyPlanId = (hasContent && planId) ? planId : null;
 
-        if (data.bgImageData) {
-            const img = new Image();
-            img.onload = () => {
-                bgImage = img;
-                if (typeof draw === 'function') draw();
-            };
-            img.src = data.bgImageData;
+            bgImage = null;
+            bgOpacity = data.bgOpacity !== undefined ? data.bgOpacity : 1.0;
+            const opacitySlider = document.getElementById('opacitySlider');
+            const opacityDisplay = document.getElementById('opacityDisplay');
+            if (opacitySlider) opacitySlider.value = bgOpacity;
+            if (opacityDisplay) opacityDisplay.innerText = bgOpacity.toFixed(2);
+
+            if (data.bgImageData) {
+                const img = new Image();
+                img.onload = () => {
+                    if (loadToken !== AppStore._loadSeq) return;
+                    bgImage = img;
+                    if (typeof draw === 'function') draw();
+                };
+                img.src = data.bgImageData;
+            }
+        } finally {
+            AppStore._isLoadingPlan = false;
         }
 
         if (typeof switchScreen === 'function') switchScreen('editor');
-        AppStore.updateCacheStatusUI('Közös terv betöltve', true);
+        if (options.fromLocalCache) {
+            AppStore.state.project.isCloudSynced = false;
+            AppStore.updateCacheStatusUI(`Helyi verzió visszaállítva (${options.savedAtTime || 'helyi'})`, false);
+        } else {
+            AppStore.state.project.isCloudSynced = true;
+            AppStore.updateCacheStatusUI('Közös terv betöltve', true);
+        }
         if (window.Viewer3D) Viewer3D.needsInitialFocus = true;
         if (typeof updateFloorIndicator === 'function') updateFloorIndicator();
+        if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
         if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
         else if (typeof draw === 'function') draw();
         if (typeof updateDataBar === 'function') updateDataBar();
@@ -341,9 +384,11 @@ Object.assign(SocialManager, {
 
     async openCollaborativePlan(plan, isOwner = false) {
         if (!plan || !plan.id || typeof db === 'undefined') return;
+        const openToken = ++AppStore._loadSeq;
 
         try {
             const freshSnap = await db.collection('floorplans').doc(plan.id).get();
+            if (openToken !== AppStore._loadSeq) return;
             if (!freshSnap.exists) {
                 if (window.RealtimeManager) RealtimeManager.showToast('Ez a terv már nem érhető el.');
                 return;
@@ -354,24 +399,64 @@ Object.assign(SocialManager, {
                 return;
             }
 
-            // Ha már fut egy élő lobbi a terven, csatlakozunk hozzá
+            // Csak akkor csatlakozunk, ha a lobbi él és van benne más online szerkesztő
             if (freshData.activeLobbyId && window.RealtimeManager) {
-                try {
-                    const lobbyDoc = await db.collection('lobbies').doc(freshData.activeLobbyId).get();
-                    if (lobbyDoc.exists && lobbyDoc.data().status === 'active') {
-                        const joined = await RealtimeManager.joinLobby(freshData.activeLobbyId, {
-                            linkedPlanId: freshData.id,
-                            linkedPlanOwnerUid: freshData.userId
-                        });
-                        if (joined) return;
+                const check = await RealtimeManager.checkLobbyJoinableForPlan(freshData.activeLobbyId, freshData);
+                if (openToken !== AppStore._loadSeq) return;
+                if (check.joinable) {
+                    const joined = await RealtimeManager.joinLobby(freshData.activeLobbyId, {
+                        linkedPlanId: freshData.id,
+                        linkedPlanOwnerUid: freshData.userId
+                    });
+                    if (joined) return;
+                } else {
+                    db.collection('floorplans').doc(freshData.id).update({
+                        activeLobbyId: null
+                    }).catch(() => {});
+                    if (check.lobbyData && check.lobbyData.status === 'active' && check.lobbyData.hostUid === this.getMyUid()) {
+                        db.collection('lobbies').doc(freshData.activeLobbyId).update({
+                            status: 'closed',
+                            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                        }).catch(() => {});
                     }
-                } catch (e) {
-                    console.warn('Meglévő aktív lobbi ellenőrzése sikertelen, újat indítunk:', e);
                 }
             }
 
-            // Ha még nincs élő lobbi, betöltjük a tervet és elindítunk hozzá egy közös munkamenetet
-            this.applyPlanDocumentToEditor(freshData.id, freshData);
+            // Ellenőrizzük, van-e frissebb, felhőbe még nem mentett helyi verzió ehhez a tervhez
+            let dataToLoad = freshData;
+            let fromLocalCache = false;
+            const cached = window.AppStore ? AppStore.getLocalCache() : null;
+            const cloudMs = (freshData.updatedAt && typeof freshData.updatedAt.toMillis === 'function') ? freshData.updatedAt.toMillis() : 0;
+            const uid = this.getMyUid();
+            const hasNewerLocal = !!(
+                cached &&
+                cached.currentPlanId === freshData.id &&
+                (!cached.userId || !uid || cached.userId === uid) &&
+                cached.isCloudSynced === false &&
+                Array.isArray(cached.floorPlans) &&
+                cached.savedAt > cloudMs + 2000 &&
+                cached.floorPlans.some(f => (f && f.walls && f.walls.length > 0) || (f && f.furnitures && f.furnitures.length > 0))
+            );
+            if (hasNewerLocal) {
+                const restoreLocal = confirm(
+                    `Ehhez a tervhez („${freshData.planName || 'Közös terv'}”) létezik egy frissebb, felhőbe még nem mentett helyi mentés (${cached.savedAtTime || 'helyi'}).\n\n` +
+                    `OK = Frissebb helyi munka visszaállítása\nMégse = Korábbi felhőbeli verzió betöltése`
+                );
+                if (restoreLocal) {
+                    dataToLoad = {
+                        ...freshData,
+                        floorPlans: cached.floorPlans,
+                        currentFloor: cached.currentFloor || 0,
+                        wallHeight: cached.wallHeight || freshData.wallHeight || 135
+                    };
+                    fromLocalCache = true;
+                }
+            }
+
+            this.applyPlanDocumentToEditor(freshData.id, dataToLoad, {
+                fromLocalCache,
+                savedAtTime: cached ? cached.savedAtTime : ''
+            });
 
             if (window.RealtimeManager) {
                 const newLobbyId = await RealtimeManager.createLobby({
@@ -379,12 +464,6 @@ Object.assign(SocialManager, {
                     silentToast: true
                 });
                 if (newLobbyId) {
-                    db.collection('floorplans').doc(freshData.id).update({
-                        activeLobbyId: newLobbyId,
-                        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                    }).catch((err) => {
-                        console.warn('activeLobbyId mentése sikertelen:', err);
-                    });
                     RealtimeManager.showToast(
                         isOwner
                             ? `Megosztott terv megnyitva – élő közös lobbi aktív (${newLobbyId})`
