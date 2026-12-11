@@ -259,9 +259,9 @@ Object.assign(RealtimeManager, {
         if (connBadge) {
             connBadge.className = `lobby-conn-badge status-${c.connectionStatus}`;
             const statusLabels = {
-                disconnected: 'Nincs aktív valós idejű kapcsolat',
-                connecting: 'Csatlakozás a valós idejű szerverhez...',
-                connected: `Valós idejű szerverkapcsolat aktív${c.serverLatencyMs ? ' (' + c.serverLatencyMs + ' ms)' : ''}`,
+                disconnected: 'Nincs aktív lobbi kapcsolat',
+                connecting: 'Csatlakozás a szerverhez...',
+                connected: `Kapcsolódva a szerverhez${c.serverLatencyMs ? ' (' + c.serverLatencyMs + ' ms)' : ''}`,
                 reconnecting: 'Újracsatlakozás a szerverhez...',
                 error: 'Szerverkapcsolati hiba'
             };

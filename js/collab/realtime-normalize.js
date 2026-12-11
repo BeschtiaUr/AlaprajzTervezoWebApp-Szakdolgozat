@@ -285,7 +285,7 @@ Object.assign(RealtimeManager, {
         if (typeof switchScreen === 'function') switchScreen('editor');
         AppStore.updateCacheStatusUI('Közös lobbi betöltve', true);
         if (typeof updateFloorIndicator === 'function') updateFloorIndicator();
-        if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
+        if (typeof updateLowerFloorGhostUI === 'function') updateLowerFloorGhostUI();
         if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
         else if (typeof draw === 'function') draw();
         if (typeof updateDataBar === 'function') updateDataBar();

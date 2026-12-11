@@ -296,11 +296,6 @@ if (resetFurnAppearanceBtn) {
     });
 }
 
-// Szintváltáskor frissítendő alsó-szint UI állapot
-function updateFloorPatternUI() {
-    updateLowerFloorGhostUI();
-}
-
 // Alatta lévő szint halvány megjelenítésének kapcsolója
 function updateLowerFloorGhostUI() {
     const btn = document.getElementById('toggleLowerFloorGhostBtn');

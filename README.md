@@ -7,7 +7,7 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
 ### 2D alaprajz-szerkesztő
 - Falak rajzolása, áthelyezése és végponti nyilakkal (`↔`) történő hossznyújtása csomópont-, tengely- és X/Y igazítási segédvonalakkal, élő hosszkijelzéssel, opcionális 90°-os kényszerítéssel.
 - Ablakok és 4 irányba forgatható ajtók elhelyezése falakra, numerikus tulajdonságszerkesztéssel (`cm` vagy `px` mértékegységben).
-- Több fal együttes kijelölése (`Shift` + kattintás vagy kerethúzás), falak két oldalának (A és B oldal) külön színezése és textúrázása (vakolat, tégla, beton, fa, csempe, tapéta).
+- Csoportos kijelölés (`Shift` + kattintás vagy kerethúzás) több fal, bútor és padlóelem együttes mozgatásához/törléséhez, valamint falak két oldalának (A és B oldal) külön színezése és textúrázása (vakolat, tégla, beton, fa, csempe, tapéta).
 - Bekapcsolható építészeti fal-méretvonalak és külső összméretek (`Méretezés: Be / Ki`).
 - **Padló nézet**: külön 2D nézet, amely megmutatja a szint aktuális, tényleges födémterületét, és lehetővé teszi padlórészek hozzáadását (`+`) vagy kivágását (`−`, pl. lépcsőházhoz) a szint falainak megtartásával.
 - Háttérkép (tervrajz) feltöltése és áttetszőségének állítása, valamint alsó szint halvány áttűnése (ghost underlay) és saroktapadás felsőbb emeletek rajzolásához.
@@ -22,7 +22,7 @@ Böngészőben futó 2D és 3D alaprajz-tervező webalkalmazás szakdolgozathoz.
 
 ### 3D nézet és belső séta
 - Három nézetmód: **2D tervrajz**, **Osztott (2D/3D)** állítható elválasztóval, és **3D nézet**.
-- Valódi zárt falpoligonokból generált 3D födémek (L/U-alakú emeleteken sem lóg ki felesleges lap), fejtér-tudatos lépcsőház-nyílásokkal, manuális padló-hozzáadással (`+`) és kivágással (`−`), valamint árnyékvető plafonnal.
+- Valódi zárt falpoligonokból generált 3D födémek (L/U-alakú emeleteken sem lóg ki felesleges lap), automatikus lépcsőnyílásokkal, manuális padló-hozzáadással (`+`) és kivágással (`−`), valamint árnyékvető plafonnal.
 - **Külső (orbit) nézet** és **Belső séta (FPS)** mód `WASD` / nyílbillentyűs mozgással, falütközéssel és lépcsőkön történő folyamatos szintváltással.
 - Procedurálisan generált 3D fal-, padló- és bútortextúrák.
 

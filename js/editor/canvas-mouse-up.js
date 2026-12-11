@@ -267,30 +267,54 @@ window.addEventListener('mouseup', (e) => {
     draw();
 });
 
+function cancelActiveGroupDrag() {
+    if (!groupDragState) return false;
+    groupDragState.nodeOrigins.forEach(o => {
+        if (nodes[o.idx]) { nodes[o.idx].x = o.x; nodes[o.idx].y = o.y; }
+    });
+    groupDragState.furnOrigins.forEach(o => {
+        if (furnitures[o.idx]) { furnitures[o.idx].x = o.x; furnitures[o.idx].y = o.y; }
+    });
+    if (groupDragState.didMove && Array.isArray(historyStack) && historyStack.length > 0) {
+        historyStack.pop();
+    }
+    groupDragState = null;
+    canvas.style.cursor = '';
+    return true;
+}
+
 // Jobb klikk megszakítás
 canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     isDrawing = false;
     currentStartNode = null;
     fenceDrawStart = null;
-    if (groupDragState) {
-        groupDragState.nodeOrigins.forEach(o => {
-            if (nodes[o.idx]) { nodes[o.idx].x = o.x; nodes[o.idx].y = o.y; }
-        });
-        groupDragState.furnOrigins.forEach(o => {
-            if (furnitures[o.idx]) { furnitures[o.idx].x = o.x; furnitures[o.idx].y = o.y; }
-        });
-        if (groupDragState.didMove && Array.isArray(historyStack) && historyStack.length > 0) {
-            historyStack.pop();
-        }
-        groupDragState = null;
-    }
+    cancelActiveGroupDrag();
     maybeDraggingWallIndex = null;
     draggedWallEndpoint = null;
     window._wallDragOrigin = null;
     canvas.style.cursor = '';
     cleanUpNodes();
     draw();
+});
+
+// Ablak fókuszvesztésénél ne ragadjon be aktív húzás vagy görgetés
+window.addEventListener('blur', () => {
+    isPanning = false;
+    boxSelectStart = null;
+    boxSelectCurrent = null;
+    zoneDragStart = null;
+    zoneDragCurrent = null;
+    cancelActiveGroupDrag();
+    draggedWallIndex = null;
+    draggedWallEndpoint = null;
+    draggedFurnitureIndex = null;
+    draggedWindowIndex = null;
+    draggedDoorIndex = null;
+    maybeDraggingWallIndex = null;
+    window._wallDragOrigin = null;
+    window._draggedFurnOrigin = null;
+    canvas.style.cursor = '';
 });
 
 // Görgővel zoom és forgatás

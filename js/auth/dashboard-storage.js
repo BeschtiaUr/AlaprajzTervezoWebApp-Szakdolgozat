@@ -208,6 +208,12 @@ function saveFloorplan(options = {}) {
     const nowTime = new Date().toLocaleTimeString('hu-HU');
     const isSharedEditor = !!(currentPlanId && currentPlanOwnerUid && currentPlanOwnerUid !== user.uid);
     const compressedBg = getCompressedBgImageForCloud(bgImage);
+    const linkedLobbyId = (
+        currentPlanId &&
+        window.RealtimeManager &&
+        RealtimeManager.isInLobby() &&
+        RealtimeManager.getState().linkedPlanId === currentPlanId
+    ) ? RealtimeManager.getState().lobbyId : null;
 
     if (currentPlanId === null) {
         if (silent) return Promise.resolve(false);
@@ -263,12 +269,6 @@ function saveFloorplan(options = {}) {
                 AppStore._cloudSaveInFlight = false;
             });
     } else if (isSharedEditor) {
-        const linkedLobbyId = (
-            window.RealtimeManager &&
-            RealtimeManager.isInLobby() &&
-            RealtimeManager.getState().linkedPlanId === currentPlanId
-        ) ? RealtimeManager.getState().lobbyId : null;
-
         const collabPayload = {
             floorPlans: cleanFloors,
             currentFloor: currentFloor,
@@ -301,12 +301,6 @@ function saveFloorplan(options = {}) {
                 AppStore._cloudSaveInFlight = false;
             });
     } else {
-        const linkedLobbyId = (
-            window.RealtimeManager &&
-            RealtimeManager.isInLobby() &&
-            RealtimeManager.getState().linkedPlanId === currentPlanId
-        ) ? RealtimeManager.getState().lobbyId : null;
-
         const dataToSave = {
             userId: user.uid,
             ownerName: (AppStore.state.auth.userName || user.displayName || "Felhasználó").slice(0, 80),
@@ -358,24 +352,14 @@ function loadFloorplan(planID) {
                 wallHeight = data.wallHeight || 135;
                 syncWallHeightUI();
 
-                const cached = AppStore.getLocalCache();
-                const cloudMs = (data.updatedAt && typeof data.updatedAt.toMillis === 'function') ? data.updatedAt.toMillis() : 0;
                 const uid = auth.currentUser ? auth.currentUser.uid : null;
-                const hasNewerLocal = !!(
-                    cached &&
-                    cached.currentPlanId === planID &&
-                    (!cached.userId || !uid || cached.userId === uid) &&
-                    cached.isCloudSynced === false &&
-                    Array.isArray(cached.floorPlans) &&
-                    cached.savedAt > cloudMs + 2000 &&
-                    cached.floorPlans.some(f => (f && f.walls && f.walls.length > 0) || (f && f.furnitures && f.furnitures.length > 0))
-                );
+                const cached = AppStore.getNewerLocalCacheForPlan(planID, data.updatedAt, uid);
 
                 let useLocalCache = false;
-                if (hasNewerLocal) {
+                if (cached) {
                     useLocalCache = confirm(
-                        `Ehhez a tervhez („${currentPlanName}”) létezik egy frissebb, felhőbe még nem mentett helyi mentés (${cached.savedAtTime || 'helyi'}).\n\n` +
-                        `OK = Frissebb helyi munka visszaállítása\nMégse = Korábbi felhőbeli verzió betöltése`
+                        `Ehhez a tervhez („${currentPlanName}”) van egy frissebb, még el nem mentett helyi verzió (${cached.savedAtTime || 'helyi'}).\n\n` +
+                        `OK = Frissebb helyi munka visszaállítása\nMégse = Felhőbeli verzió betöltése`
                     );
                 }
 
@@ -443,7 +427,7 @@ function loadFloorplan(planID) {
                 setTimeout(() => {
                     if (loadToken !== AppStore._loadSeq) return;
                     if (typeof updateFloorIndicator === "function") updateFloorIndicator();
-                    if (typeof updateFloorPatternUI === "function") updateFloorPatternUI();
+                    if (typeof updateLowerFloorGhostUI === "function") updateLowerFloorGhostUI();
                     if (typeof center2DViewOnPlan === "function") center2DViewOnPlan();
                     else if (typeof draw === "function") draw();
                     if (typeof notify3DSceneChanged === "function") notify3DSceneChanged(true);

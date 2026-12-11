@@ -187,12 +187,23 @@ function applyHistorySnapshot(snap) {
     draggedWallIndex = null;
     draggedWallEndpoint = null;
     hoveredWallHandle = null;
+    hoveredWallIndex = null;
+    hoveredFurnitureIndex = null;
+    hoveredWindowIndex = null;
+    hoveredDoorIndex = null;
     draggedFurnitureIndex = null;
     draggedWindowIndex = null;
     draggedDoorIndex = null;
+    groupDragState = null;
+    boxSelectStart = null;
+    boxSelectCurrent = null;
     fenceDrawStart = null;
+    selectedElement = { type: null, index: null };
+    selectedWallIndices = [];
+    selectedFurnitureIndices = [];
 
     cleanUpNodes();
+    if (typeof updatePropertyPanelUI === 'function') updatePropertyPanelUI();
     draw();
     if (window.AppStore) AppStore.saveToLocalCache();
     if (window.RealtimeManager && RealtimeManager.isInLobby()) {
@@ -278,11 +289,11 @@ function switchFloor(targetIndex) {
     currentFloor = targetIndex;
     const data = floorPlans[currentFloor];
 
-    nodes.length = 0; nodes.push(...data.nodes);
-    walls.length = 0; walls.push(...data.walls);
-    windows.length = 0; windows.push(...data.windows);
-    doors.length = 0; doors.push(...data.doors);
-    furnitures.length = 0; furnitures.push(...data.furnitures);
+    nodes.length = 0; nodes.push(...JSON.parse(JSON.stringify(data.nodes || [])));
+    walls.length = 0; walls.push(...JSON.parse(JSON.stringify(data.walls || [])));
+    windows.length = 0; windows.push(...JSON.parse(JSON.stringify(data.windows || [])));
+    doors.length = 0; doors.push(...JSON.parse(JSON.stringify(data.doors || [])));
+    furnitures.length = 0; furnitures.push(...JSON.parse(JSON.stringify(data.furnitures || [])));
     historyStack.length = 0; historyStack.push(...(data.historyStack || []));
     if (typeof redoStack !== 'undefined' && Array.isArray(redoStack)) {
         redoStack.length = 0;
@@ -291,12 +302,28 @@ function switchFloor(targetIndex) {
 
     isDrawing = false;
     currentStartNode = null;
+    maybeDraggingWallIndex = null;
     hoveredWallIndex = null;
+    hoveredFurnitureIndex = null;
+    hoveredWindowIndex = null;
+    hoveredDoorIndex = null;
     draggedWallIndex = null;
     draggedWallEndpoint = null;
+    draggedFurnitureIndex = null;
+    draggedWindowIndex = null;
+    draggedDoorIndex = null;
     hoveredWallHandle = null;
+    groupDragState = null;
+    boxSelectStart = null;
+    boxSelectCurrent = null;
+    zoneDragStart = null;
+    zoneDragCurrent = null;
     fenceDrawStart = null;
+    selectedElement = { type: null, index: null };
+    selectedWallIndices = [];
+    selectedFurnitureIndices = [];
     cleanUpNodes();
+    if (typeof updatePropertyPanelUI === 'function') updatePropertyPanelUI();
 
     if (window.RealtimeManager && RealtimeManager.isInLobby()) {
         RealtimeManager.onFloorChanged(currentFloor);
@@ -304,7 +331,7 @@ function switchFloor(targetIndex) {
     }
 
     updateFloorIndicator();
-    if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
+    if (typeof updateLowerFloorGhostUI === 'function') updateLowerFloorGhostUI();
     if (viewMode !== '3d') {
         draw();
     }

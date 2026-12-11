@@ -185,7 +185,7 @@ const AppStore = {
             draggedWindowIndex: null
         },
 
-        // Valós idejű szerverkapcsolat, lobbi, adatszinkronizáció, konfliktuskezelés és élő jelenlét
+        // Közös lobbi és szinkron állapot
         collaboration: {
             connectionStatus: "disconnected", // 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'
             lobbyId: null,
@@ -557,6 +557,23 @@ const AppStore = {
         } catch (e) {
             return null;
         }
+    },
+
+    getNewerLocalCacheForPlan(planId, cloudUpdatedAt, uid) {
+        const cached = this.getLocalCache();
+        const cloudMs = (cloudUpdatedAt && typeof cloudUpdatedAt.toMillis === 'function')
+            ? cloudUpdatedAt.toMillis()
+            : 0;
+        const isNewer = !!(
+            cached &&
+            cached.currentPlanId === planId &&
+            (!cached.userId || !uid || cached.userId === uid) &&
+            cached.isCloudSynced === false &&
+            Array.isArray(cached.floorPlans) &&
+            cached.savedAt > cloudMs + 2000 &&
+            cached.floorPlans.some(f => (f && f.walls && f.walls.length > 0) || (f && f.furnitures && f.furnitures.length > 0))
+        );
+        return isNewer ? cached : null;
     },
 
     clearLocalCache() {

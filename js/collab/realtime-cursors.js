@@ -286,11 +286,17 @@ Object.assign(RealtimeManager, {
         // Aktuális helyi kijelölés / húzás / rajzolás stabil azonosítóinak kimentése
         let selectedId = null;
         let selectedType = null;
-        if (selectedElement && selectedElement.type && selectedElement.index !== null) {
+        if (selectedElement && selectedElement.type && selectedElement.type !== 'group' && selectedElement.index !== null) {
             selectedType = selectedElement.type;
             const meta = this.getElementLockMeta(selectedElement.type, selectedElement.index);
             if (meta) selectedId = meta.elementId;
         }
+        const selectedWallIds = Array.isArray(selectedWallIndices)
+            ? selectedWallIndices.map(i => (walls[i] && walls[i].id) || null).filter(Boolean)
+            : [];
+        const selectedFurnIds = Array.isArray(selectedFurnitureIndices)
+            ? selectedFurnitureIndices.map(i => (furnitures[i] && furnitures[i].id) || null).filter(Boolean)
+            : [];
 
         const myLock = preserveMyActiveInteraction ? this.getState().myActiveLock : null;
         let draggedType = null;
@@ -390,10 +396,17 @@ Object.assign(RealtimeManager, {
             floorPattern: safeFloor.floorPattern || 'smooth',
             historyStack: [...(historyStack || [])]
         };
-        if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
+        if (typeof updateLowerFloorGhostUI === 'function') updateLowerFloorGhostUI();
 
-        // Helyi indexek újrakötése a stabil azonosítók alapján (törlés / átrendeződés sem törheti el)
-        if (selectedType && selectedId) {
+        // Helyi indexek újrakötése a stabil azonosítók alapján
+        const reboundWalls = selectedWallIds.map(id => walls.findIndex(w => w.id === id)).filter(i => i !== -1);
+        const reboundFurns = selectedFurnIds.map(id => furnitures.findIndex(f => f.id === id)).filter(i => i !== -1);
+        selectedWallIndices = reboundWalls;
+        selectedFurnitureIndices = reboundFurns;
+
+        if (reboundWalls.length > 0 && reboundFurns.length > 0) {
+            selectedElement = { type: 'group', index: 0 };
+        } else if (selectedType && selectedId) {
             let newIdx = -1;
             if (selectedType === 'wall') newIdx = walls.findIndex(w => w.id === selectedId);
             else if (selectedType === 'window') newIdx = windows.findIndex(w => w.id === selectedId);
@@ -402,9 +415,21 @@ Object.assign(RealtimeManager, {
 
             if (newIdx !== -1) {
                 selectedElement = { type: selectedType, index: newIdx };
+            } else if (reboundWalls.length > 0) {
+                selectedElement = { type: 'wall', index: reboundWalls[reboundWalls.length - 1] };
+            } else if (reboundFurns.length > 0) {
+                selectedElement = { type: 'furniture', index: reboundFurns[reboundFurns.length - 1] };
             } else {
                 selectedElement = { type: null, index: null };
             }
+        } else if (selectedElement && selectedElement.type === 'group') {
+            if (reboundWalls.length > 0) selectedElement = { type: 'wall', index: reboundWalls[reboundWalls.length - 1] };
+            else if (reboundFurns.length > 0) selectedElement = { type: 'furniture', index: reboundFurns[reboundFurns.length - 1] };
+            else selectedElement = { type: null, index: null };
+        }
+
+        if (groupDragState) {
+            groupDragState = null;
         }
 
         if (draggedWallIndex !== null) {

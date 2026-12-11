@@ -411,7 +411,7 @@ Object.assign(Viewer3D, {
         this.addBoxBottom(group, w + 2, frameThick, frameDepth, this.materials.doorFrame, 0, innerH, 0, true, true);
         this.addBoxBottom(group, innerW, 1.15, wallT + 2, this.materials.doorThreshold, 0, 0.05, 0, false, true);
 
-        // Nyitásirány 100%-ban megegyezik a 2D drawDoor logikával (doorRotation: 0..3)
+        // Nyitásirány a 2D drawDoor logikájához igazítva (doorRotation: 0..3)
         const rot = doorRotation || 0;
         const isFlipped = (rot === 1 || rot === 3);
         const isMirrored = (rot === 2 || rot === 3);

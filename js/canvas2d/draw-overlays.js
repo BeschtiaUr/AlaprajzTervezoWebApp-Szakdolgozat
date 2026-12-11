@@ -113,7 +113,7 @@ function drawRemoteCursors() {
     });
 }
 
-// Segédfüggvény: X/Y illesztési segédvonalak rajzolása egy adott ponthoz a többi csomópont alapján
+// X/Y illesztési segédvonalak rajzolása egy ponthoz a többi csomópont alapján
 function drawNodeAlignmentGuides(targetX, targetY, excludeNodeIndices, invZ) {
     const alignTolerance = 6;
     const excludeSet = new Set(excludeNodeIndices || []);

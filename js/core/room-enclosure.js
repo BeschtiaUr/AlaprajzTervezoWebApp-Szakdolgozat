@@ -531,7 +531,7 @@ function triangulateSimplePoly2DCore(poly) {
     return tris.length > 0 ? tris : [pts];
 }
 
-// Fejtér-tudatos lépcsőház-nyílások kivágása 2D konvex födém-poligonokból
+// Lépcsőnyílások kivágása 2D konvex födém-poligonokból
 function applyStairCutouts2D(polys, prevFp, hPx, slabThickness = 10) {
     if (!polys || polys.length === 0 || !prevFp || !Array.isArray(prevFp.furnitures)) return polys || [];
     const floorStep = Math.max(20, (hPx || 135) + (slabThickness || 10));

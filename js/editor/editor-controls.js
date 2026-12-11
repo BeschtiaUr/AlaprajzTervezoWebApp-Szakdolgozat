@@ -11,6 +11,21 @@ window.addEventListener('keydown', (e) => {
     const key = (e.key || '').toLowerCase();
 
     if (e.key === 'Escape') {
+        if (typeof cancelActiveGroupDrag === 'function' && cancelActiveGroupDrag()) {
+            draw();
+            notify3DSceneChanged(true);
+            return;
+        }
+        if (boxSelectStart || zoneDragStart) {
+            boxSelectStart = null;
+            boxSelectCurrent = null;
+            zoneDragStart = null;
+            zoneDragCurrent = null;
+            zoneDragValid = true;
+            zoneDragReason = '';
+            draw();
+            return;
+        }
         if (typeof isFloorEditMode !== 'undefined' && isFloorEditMode) {
             if (selectedElement && selectedElement.type !== null) {
                 clearElementSelection();
@@ -264,6 +279,11 @@ if (clearBtn) {
                 return;
             }
         }
+        const isEmpty = nodes.length === 0 && walls.length === 0 && windows.length === 0 && doors.length === 0 && furnitures.length === 0;
+        if (isEmpty) return;
+        if (!confirm('Biztosan törölni szeretnéd az aktuális szint teljes tartalmát?')) {
+            return;
+        }
         saveStateToHistory();
         nodes.length = 0;
         walls.length = 0;
@@ -273,6 +293,13 @@ if (clearBtn) {
         isDrawing = false;
         currentStartNode = null;
         fenceDrawStart = null;
+        groupDragState = null;
+        zoneDragStart = null;
+        zoneDragCurrent = null;
+        hoveredWallIndex = null;
+        hoveredFurnitureIndex = null;
+        hoveredWindowIndex = null;
+        hoveredDoorIndex = null;
         clearElementSelection();
         draw();
         if (window.RealtimeManager) RealtimeManager.syncReplaceCurrentFloor();
@@ -319,7 +346,7 @@ if (toggleDimensionsBtn) {
 function updateFloorIndicator() {
     const floorIndicator = document.getElementById('currentFloorDisplay');
     if (floorIndicator) floorIndicator.innerText = currentFloor + 1;
-    if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
+    if (typeof updateLowerFloorGhostUI === 'function') updateLowerFloorGhostUI();
 }
 
 function updateDataBar() {

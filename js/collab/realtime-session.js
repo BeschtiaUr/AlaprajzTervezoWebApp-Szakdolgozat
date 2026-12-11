@@ -8,7 +8,7 @@ Object.assign(RealtimeManager, {
             return null;
         }
         if (typeof db === 'undefined') {
-            this.setCollabState({ lastError: 'A valós idejű szerverkapcsolat nem elérhető.' });
+            this.setCollabState({ lastError: 'A szerver jelenleg nem érhető el.' });
             return null;
         }
 
@@ -158,7 +158,7 @@ Object.assign(RealtimeManager, {
             return false;
         }
         if (typeof db === 'undefined') {
-            this.setCollabState({ lastError: 'A valós idejű szerverkapcsolat nem elérhető.' });
+            this.setCollabState({ lastError: 'A szerver jelenleg nem érhető el.' });
             return false;
         }
 

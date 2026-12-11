@@ -1,5 +1,4 @@
-// Valós idejű szerverkapcsolat, link alapú lobbik,
-// 2D adatszinkronizáció és ütközés: kezelés
+// Közös lobbi alap modul (2D szinkron és elemzárolás)
 
 const RealtimeManager = {
     HEARTBEAT_INTERVAL_MS: 15000,

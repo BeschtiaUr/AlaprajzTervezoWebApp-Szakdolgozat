@@ -375,7 +375,7 @@ Object.assign(SocialManager, {
         }
         if (window.Viewer3D) Viewer3D.needsInitialFocus = true;
         if (typeof updateFloorIndicator === 'function') updateFloorIndicator();
-        if (typeof updateFloorPatternUI === 'function') updateFloorPatternUI();
+        if (typeof updateLowerFloorGhostUI === 'function') updateLowerFloorGhostUI();
         if (typeof center2DViewOnPlan === 'function') center2DViewOnPlan();
         else if (typeof draw === 'function') draw();
         if (typeof updateDataBar === 'function') updateDataBar();
@@ -422,25 +422,14 @@ Object.assign(SocialManager, {
                 }
             }
 
-            // Ellenőrizzük, van-e frissebb, felhőbe még nem mentett helyi verzió ehhez a tervhez
+            // Frissebb helyi verzió ellenőrzése
             let dataToLoad = freshData;
             let fromLocalCache = false;
-            const cached = window.AppStore ? AppStore.getLocalCache() : null;
-            const cloudMs = (freshData.updatedAt && typeof freshData.updatedAt.toMillis === 'function') ? freshData.updatedAt.toMillis() : 0;
-            const uid = this.getMyUid();
-            const hasNewerLocal = !!(
-                cached &&
-                cached.currentPlanId === freshData.id &&
-                (!cached.userId || !uid || cached.userId === uid) &&
-                cached.isCloudSynced === false &&
-                Array.isArray(cached.floorPlans) &&
-                cached.savedAt > cloudMs + 2000 &&
-                cached.floorPlans.some(f => (f && f.walls && f.walls.length > 0) || (f && f.furnitures && f.furnitures.length > 0))
-            );
-            if (hasNewerLocal) {
+            const cached = window.AppStore ? AppStore.getNewerLocalCacheForPlan(freshData.id, freshData.updatedAt, this.getMyUid()) : null;
+            if (cached) {
                 const restoreLocal = confirm(
-                    `Ehhez a tervhez („${freshData.planName || 'Közös terv'}”) létezik egy frissebb, felhőbe még nem mentett helyi mentés (${cached.savedAtTime || 'helyi'}).\n\n` +
-                    `OK = Frissebb helyi munka visszaállítása\nMégse = Korábbi felhőbeli verzió betöltése`
+                    `Ehhez a tervhez („${freshData.planName || 'Közös terv'}”) van egy frissebb, még el nem mentett helyi verzió (${cached.savedAtTime || 'helyi'}).\n\n` +
+                    `OK = Frissebb helyi munka visszaállítása\nMégse = Felhőbeli verzió betöltése`
                 );
                 if (restoreLocal) {
                     dataToLoad = {

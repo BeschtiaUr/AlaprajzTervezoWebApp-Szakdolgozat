@@ -252,7 +252,7 @@ function checkLocalCacheBanner() {
         if (details) {
             const title = cached.currentPlanName || 'Névtelen alaprajz';
             const when = cached.savedAtTime ? `mentve: ${cached.savedAtTime}` : 'helyi gyorsítótár';
-            details.innerText = `„${title}” (${when}) – adatvesztés nélkül visszaállítható.`;
+            details.innerText = `„${title}” (${when}) – visszaállítható a böngészőből.`;
         }
         banner.style.display = 'flex';
     } else {

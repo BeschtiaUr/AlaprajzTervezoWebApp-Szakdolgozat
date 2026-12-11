@@ -213,7 +213,7 @@ Object.assign(Viewer3D, {
                     }
                 }
 
-                // Lépcsőház-nyílások fejtér-tudatos kivágása + manuális födémkivágások (-) levonása
+                // Lépcsőnyílások és manuális födémkivágások (-) levonása
                 if (idx > 0 && prevFp) {
                     roomPolys = this.applyStairCutoutsToPolys(roomPolys, prevFp, hPx, slabThickness);
                     wallFootPolys = this.applyStairCutoutsToPolys(wallFootPolys, prevFp, hPx, slabThickness);
